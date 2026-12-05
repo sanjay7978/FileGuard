@@ -19,7 +19,7 @@
 
 FileGuard watches **only the folders you choose**. It records what changes in them and rebuilds the story of each file: created, renamed, moved, modified, removed. It warns you when something unusual happens, like 500 files disappearing in 30 seconds, and it is **honest about what it doesn't know**.
 
-> ⚠️ **Early development.** FileGuard is not a usable app yet. Phase 0 (research and a working monitoring proof of concept) is complete. Follow the [roadmap](ROADMAP.md).
+> ⚠️ **Early development.** FileGuard is not a usable app yet. Phase 0 (research and a monitoring proof of concept) and Phase 1 (the native app foundation) are complete; live folder monitoring arrives in Phase 2. Follow the [roadmap](ROADMAP.md).
 
 ## ✨ Why FileGuard?
 
@@ -69,13 +69,24 @@ macOS **FSEvents** tells us *which paths* changed. It doesn't say *what* happene
 
 Read the full analysis in [docs/TECHNICAL_FEASIBILITY.md](docs/TECHNICAL_FEASIBILITY.md), including the things FSEvents **cannot** tell us.
 
+## 🧱 Build the app
+
+Requires macOS 15+ and Swift 6 (Xcode **or** just the Command Line Tools: `xcode-select --install`).
+
+```bash
+git clone https://github.com/sanjay7978/FileGuard.git && cd FileGuard
+scripts/test.sh            # 41 unit + integration tests (Swift Testing)
+scripts/run.sh --demo      # build a sandboxed FileGuard.app and launch it with simulated data
+```
+
+A shield icon appears in the menu bar. Everything shown in `--demo` mode is clearly labelled as simulated. Without `--demo`, the app honestly reports that no folders are monitored yet.
+
 ## 🚀 Try the proof of concept
 
 Requires macOS 15+ and the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
-git clone https://github.com/sanjay7978/FileGuard.git
-cd FileGuard/poc/fsevents-poc
+cd poc/fsevents-poc
 swift build -c release
 
 # Automated tests in a temporary sandbox folder (~40 s)
@@ -93,8 +104,8 @@ More detail is in [poc/README.md](poc/README.md).
 | Phase | | Status |
 |---|---|---|
 | 0 | Research, feasibility and FSEvents proof of concept | ✅ Done |
-| 1 | App foundation (SwiftUI app, menu bar, tests) | 🔜 Next |
-| 2 | Monitoring engine | ⏳ |
+| 1 | App foundation (SwiftUI app, menu bar, tests) | ✅ Done |
+| 2 | Monitoring engine | 🔜 Next |
 | 3 | Persistent history (SQLite) | ⏳ |
 | 4 | Native UI | ⏳ |
 | 5 | File investigation | ⏳ |

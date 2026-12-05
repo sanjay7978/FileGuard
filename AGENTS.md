@@ -32,6 +32,8 @@ Start simple; split into packages/targets only with a clear testing/architecture
 - Always distinguish observed facts / inferred events (with confidence) / uncertainty / monitoring gaps.
 
 ## Coding conventions
+- Logic goes in `FileGuardCore`; `FileGuard/App` + `Features` stay thin. Services are chosen only in `AppEnvironment`.
+- Concurrency rules: docs/ARCHITECTURE.md → "Concurrency conventions".
 - Swift API Design Guidelines; small types; value types for models; `actor` for shared mutable state.
 - No blocking work on the main thread; bounded queues + backpressure for event ingestion.
 - Nullable fields when data is genuinely unknown — never invent values.
@@ -39,7 +41,13 @@ Start simple; split into packages/targets only with a clear testing/architecture
 - Mock/demo data must be visibly marked.
 
 ## Build & test commands
-_App: TBD in Phase 1 (requires full Xcode — not yet installed; only Command Line Tools)._
+App (SwiftPM, see ADR-0006; works with Command Line Tools only):
+- Build: `scripts/build.sh [debug|release]`
+- Test (unit + integration, Swift Testing): `scripts/test.sh` (extra args go to `swift test`, e.g. `--filter AppModel`)
+- Bundle signed sandboxed app: `scripts/build-app.sh` → `build/FileGuard.app`
+- Run: `scripts/run.sh` (live) or `scripts/run.sh --demo` (simulated, clearly labelled data)
+- Manual-test fixtures: `scripts/create-test-workspace.sh [path] [--reset]` (default `~/FileGuardTestWorkspace`)
+- Logs: `log stream --predicate 'subsystem == "io.github.sanjay7978.fileguard"' --level debug`
 - Phase 0 PoC build: `cd poc/fsevents-poc && swift build -c release`
 - Phase 0 PoC tests: `./.build/release/fgpoc scenarios --report ../results/scenario-results.md` (expects 27 pass, 1 info)
 - PoC manual watch: `./.build/release/fgpoc watch <disposable-folder> [--raw]`

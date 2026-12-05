@@ -1,6 +1,6 @@
-# Architecture (initial — from Phase 0)
+# Architecture
 
-> This is the target architecture, informed by the PoC. Details are refined in Phases 1–3 and recorded as ADRs.
+> Target architecture informed by the Phase 0 PoC; **Phase 1 implementation status** is in the section at the end.
 
 ## Overview
 A single native macOS app (SwiftUI + AppKit where needed), sandboxed, with no helper daemons.
@@ -53,3 +53,43 @@ Typed errors per module. An inaccessible path becomes a visible gap, never a sil
 
 ## Permission model
 Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk Access, no root, no Endpoint Security in the core. A revoked or stale bookmark appears in the UI as a permission issue. See RESEARCH.md §4 and ADR-0003.
+
+## Phase 1 implementation (as built)
+
+### Targets (ADR-0006)
+| Target | Folders | Contains |
+|---|---|---|
+| `FileGuardCore` (library) | `FileGuard/Core`, `FileGuard/Services`, `FileGuard/Shared` | Domain models, service protocols, implementations, mocks, logging, errors, configuration. No SwiftUI. |
+| `FileGuard` (app) | `FileGuard/App`, `FileGuard/Features` | `@main` app, `AppModel`, menu bar, dashboard, settings |
+| `FileGuardTests` | `FileGuardTests` | Deterministic unit tests (Core + `AppModel`) |
+| `FileGuardIntegrationTests` | `FileGuardIntegrationTests` | Real filesystem in `mkdtemp` folders |
+
+### Module map (what exists now)
+| Spec module | Phase 1 type | Notes |
+|---|---|---|
+| Models | `DomainModels.swift`: `FileEvent`, `FileIdentity`, `Confidence`, `FileEventKind`, `MonitoredFolder`, `MonitoringStatus`, `DataOrigin` | Vocabulary matches the PoC |
+| FileMonitoringEngine | `FileMonitoringService` protocol, `InactiveMonitoringService` | The real FSEvents engine arrives in Phase 2 |
+| DatabaseLayer | `HistoryStore` protocol, `InMemoryHistoryStore` (bounded) | SQLite/GRDB arrives in Phase 3 |
+| PermissionManager | `FolderAccessManager` (security-scoped bookmarks) | Entitlements added in Phase 2 |
+| SettingsManager | `SettingsStore` (UserDefaults, injectable suite) | |
+| DiagnosticsManager | `Log` (OSLog categories) | Paths are always `.private` |
+| NativeUserInterface | `FileGuardApp`, `AppModel`, `MenuBarContent`, `DashboardView`, `SettingsView` | |
+| Mocks | `MockMonitoringService` | Every event has `origin == .demo`, with a banner and DEMO badges in the UI |
+| Composition root | `AppEnvironment.live / .demo / .make` | `--demo` launch argument selects demo services |
+
+### Concurrency conventions (Swift 6 strict mode)
+1. **Services are `actor`s** (or immutable `Sendable` structs). Shared mutable state lives only inside an actor.
+2. **State flows out through `AsyncStream`s** created by `Broadcast<T>`: multi-subscriber, with a bounded per-subscriber buffer (`bufferingNewest`), so a slow consumer never blocks a producer or grows memory without limit. Status streams replay the latest value.
+3. **UI state is `@MainActor @Observable`** (`AppModel`). It consumes streams in `Task`s and does no file I/O.
+4. **No `DispatchQueue.main.sync`, no blocking waits** on the main actor. FSEvents (Phase 2) will deliver on its own serial queue and hand batches to an actor.
+5. `@unchecked Sendable` only with a written justification (currently just `SettingsStore`, which wraps thread-safe `UserDefaults`).
+6. Tests wait with bounded polling (`eventually`, ≤2 s), never fixed sleeps, except where the test asserts that something does *not* happen.
+
+### Lifecycle
+`FileGuardApp.init` → `compose()` (configuration → data directory with 0700 permissions → `AppEnvironment`) → `AppModel.start()` (subscribe, then `monitoring.start()`). The app keeps running in the menu bar when its window closes. If startup configuration fails, the app falls back to a temporary data directory and shows the error in a banner instead of crashing.
+
+### Error handling
+`FileGuardError` gives typed cases with a user-facing `errorDescription` and `recoverySuggestion`. Logs record the case, not private details (`privacy: .private`).
+
+### Permissions in Phase 1
+Entitlements: `com.apple.security.app-sandbox` **only**. No file, network or other access is requested. The data directory resolves inside the sandbox container (`~/Library/Containers/io.github.sanjay7978.fileguard/…`).

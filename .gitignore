@@ -13,3 +13,6 @@ poc/**/results/raw/
 .env
 *.p12
 *.mobileprovision
+
+# App bundle output
+build/

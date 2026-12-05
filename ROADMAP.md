@@ -4,8 +4,8 @@ Full tasks and acceptance criteria per phase: [docs/MASTER_SPEC.md](docs/MASTER_
 
 | # | Phase | Depends on | Status |
 |---|-------|-----------|--------|
-| 0 | Research & technical feasibility (+ FSEvents CLI PoC) | — | **Complete — awaiting user review/approval** |
-| 1 | Project foundation (Xcode app, menu bar, tests, scripts) | 0 | Not started |
+| 0 | Research & technical feasibility (+ FSEvents CLI PoC) | — | Complete |
+| 1 | Project foundation (app, menu bar, tests, scripts) | 0 | **Complete (SwiftPM; Xcode project deferred, ADR-0006) — awaiting approval** |
 | 2 | File monitoring engine (FSEvents, snapshots, normalization, gaps) | 1 | Not started |
 | 3 | Persistent database & file history (GRDB/SQLite) | 2 | Not started |
 | 4 | Native user interface (10 screens + menu bar) | 3 | Not started |

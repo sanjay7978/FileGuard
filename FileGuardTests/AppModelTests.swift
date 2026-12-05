@@ -1,0 +1,82 @@
+import Foundation
+import Testing
+@testable import FileGuard
+@testable import FileGuardCore
+
+@MainActor
+@Suite("AppModel")
+struct AppModelTests {
+    private func makeModel(demo: Bool) -> (AppModel, UserDefaults, String) {
+        let suite = "fileguard.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let config = AppConfiguration(dataDirectory: URL(fileURLWithPath: "/tmp/fg-model-test"), demoMode: demo)
+        let env = demo ? AppEnvironment.demo(configuration: config, settings: SettingsStore(defaults: defaults), interval: nil)
+                       : AppEnvironment.live(configuration: config, settings: SettingsStore(defaults: defaults))
+        return (AppModel(environment: env), defaults, suite)
+    }
+
+    @Test func liveModelReportsNotConfigured() async {
+        let (model, d, suite) = makeModel(demo: false); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        #expect(await eventually { model.status == .notConfigured })
+        #expect(model.recentEvents.isEmpty)
+        #expect(!model.isDemo)
+    }
+
+    @Test func demoEventsFlowIntoModelAndHistory() async throws {
+        let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        #expect(await eventually { model.status == .monitoring(folderCount: 1) })
+        let mock = try #require(model.environment.monitoring as? MockMonitoringService)
+        await mock.emitDemoEvent()
+        await mock.emitDemoEvent()
+        #expect(await eventually { model.totalEventCount == 2 })
+        #expect(model.recentEvents.allSatisfy { $0.origin == .demo })
+        #expect(model.recentEvents.first?.kind == .renamed)   // newest first
+        #expect(await eventually { (try? await model.environment.history.count()) == 2 })
+    }
+
+    @Test func startIsIdempotent() async throws {
+        let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        await model.start()
+        let mock = try #require(model.environment.monitoring as? MockMonitoringService)
+        #expect(await eventually { model.status == .monitoring(folderCount: 1) })
+        await mock.emitDemoEvent()
+        #expect(await eventually { model.totalEventCount == 1 })
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(model.totalEventCount == 1)   // not double-subscribed
+    }
+
+    @Test func pauseAndResume() async {
+        let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        #expect(await eventually { model.canTogglePause })
+        await model.togglePause()
+        #expect(await eventually { model.status == .paused })
+        await model.togglePause()
+        #expect(await eventually { model.status == .monitoring(folderCount: 1) })
+    }
+
+    @Test func clearHistoryEmptiesEverything() async throws {
+        let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        let mock = try #require(model.environment.monitoring as? MockMonitoringService)
+        #expect(await eventually { model.status == .monitoring(folderCount: 1) })
+        await mock.emitDemoEvent()
+        #expect(await eventually { model.totalEventCount == 1 })
+        await model.clearHistory()
+        #expect(model.recentEvents.isEmpty)
+        #expect(try await model.environment.history.count() == 0)
+    }
+
+    @Test func recentEventsAreBounded() async throws {
+        let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        let mock = try #require(model.environment.monitoring as? MockMonitoringService)
+        #expect(await eventually { model.status == .monitoring(folderCount: 1) })
+        for _ in 0..<(AppModel.recentLimit + 20) { await mock.emitDemoEvent() }
+        #expect(await eventually { model.totalEventCount == AppModel.recentLimit + 20 })
+        #expect(model.recentEvents.count == AppModel.recentLimit)
+    }
+}
