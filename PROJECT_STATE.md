@@ -3,21 +3,31 @@
 _Last updated: 2026-12-05_
 
 ## Current phase
-**Phase 4 — Native user interface: COMPLETE, awaiting the user's review and explicit approval.**
-Do NOT start Phase 5 until the user approves. Phases 0–4 are pushed (Phase 4 on 2026-12-06).
+**Phase 5 — File investigation engine: COMPLETE, awaiting the user's review and explicit approval.**
+Do NOT start Phase 6 until the user approves. Phases 0–5 are pushed (Phase 5 on 2026-12-06).
 
-### Phase 4 summary
-- Main window: `NavigationSplitView` with sidebar (Dashboard, Activity, Find a File, Folders; "Coming Later": Incidents P6, Recovery P7, Developer Sessions P8 as labelled placeholders), toolbar (pause/resume, add folder, details), banners (demo, startup error, unavailable folder with "Choose Again…"), file-details inspector.
-- Screens: Dashboard (status hero + quick actions, stat tiles, Swift Charts 24h/7d activity, folders, recent changes, incidents placeholder, gaps); Activity (`Table`, search, type, folder, date and confidence filters, pagination, context menu, verified Reveal in Finder); Find a File (current and former names, removed files); File details (verified location, previous names, evidence timeline, completeness, recovery guidance); Folders (table, stop/restore access, ignored items, gaps); Onboarding; tabbed Settings; menu bar; keyboard commands.
-- Core additions: `activityHistogram`, `summary`, `recordID(forEvent:)`, `gaps(folderID:overlapping:)`, confidence filter, `relinkFolder`, `DemoData`, demo mode on an in-memory database, onboarding flag, `--appearance` developer flag.
-- Bugs found by running the real app and fixed: window content overflowing under the title bar (vertical `fixedSize` text in banners inflated the window's minimum size; found by measuring frames); live-inserted table and list rows overlapping (uniform heights); search header floating in the empty state; truncated columns; a test that indexed results after clearing them.
+### Phase 5 summary
+- `InvestigationEngine` (Core/Investigation) → `Investigation`:
+  - steps from the file's own events plus folder renames/moves that carried it (cited by event); path history
+  - `LocationVerdict` verified by path **and** identity (or found elsewhere via the snapshot)
+  - findings: history start, origin/fate unknown, gaps, uncertain steps, atomic saves, copies, hard links, reused identifier, retention-lost history, location checks
+  - related candidates, never merged: continued in / came from another monitored folder, possible cross-volume match (name + size), probably the same file returning, reused identifier, hard link, same name, temporary save file
+  - evidence-only summary
+- Search: known path (current or former), extension, time window, in addition to current/former name, folder and include-removed.
+- UI: the inspector is now an investigation (verdict card with verified-only Show in Finder, summary, things to know, where it has been, what happened with expandable evidence, possibly related → click to investigate, details). Find a File has path, extension and "seen" filters. Activity context menu: "Investigate File".
+- Docs: ADR-0012, ARCHITECTURE (Phase 5 section), MONITORING_ACCURACY (investigation limits), TEST_PLAN, AGENTS rule, README, CHANGELOG, ROADMAP.
 
-### Known limitations (Phase 4)
-- No XCUITest and no Accessibility Inspector audit (needs Xcode). Accessibility labels, hints and keyboard paths exist and were partly exercised (Tab/arrow selection opens details), but a VoiceOver pass is still to do.
-- Not visually captured: Settings window and Coming Later screens (macOS gave no image / clicks didn't reach the window while it was on another Space).
-- Sidebar width isn't specially handled; window frame is remembered by AppKit.
-- Demo mock emits events without file identities, so repeated demo cycles create several same-named records (demo only).
-- Custom exclusions UI, notifications and launch at login remain for Phases 6 and 9 (labelled in Settings).
+### Issues found and fixed during Phase 5
+- An atomic save's temp file shares the new content's identity and was misread as a hard link; merged temp files are now classified first.
+- A file leaving and later returning by a move was labelled "reused identifier"; it is now "probably the same file returning" (low confidence, kept separate).
+- `record_paths` is WITHOUT ROWID (no `rowid` tie-break); ordering uses (first_seen_at, path).
+
+### Known limitations (Phase 5)
+- Candidate windows are fixed (120 s for cross-folder and cross-volume matches; ±2 s to find a folder event).
+- A file removed together with its folder has no event of its own, so its verdict is "how it disappeared is unknown" (the folder's own investigation shows the removal).
+- Path-history ordering ties (same timestamp) are broken by path text.
+- Visual check of the new inspector is still pending: the app window couldn't be captured while the user's Space was a full-screen app.
+- Benchmarks re-run under heavy unrelated load (ffmpeg ≈360% CPU) were 3–5× slower but still far inside targets; the Phase 3 idle-machine numbers remain the reference.
 
 ## Completed
 - **Phase 0:** research, feasibility, PoC, ADRs 0001–0005.
@@ -59,12 +69,13 @@ Do NOT start Phase 5 until the user approves. Phases 0–4 are pushed (Phase 4 o
 - License choice (before any release).
 
 ## Next exact step (after approval)
-Phase 5 — File investigation engine (rename/move reconstruction across ambiguous cases, evidence citations, leaving-scope detection), building on the details inspector.
+Phase 6 — Smart protection and anomaly detection (rule-based incidents: bulk removals/renames/modifications, sliding windows, thresholds, notifications with cooldowns, dismissal, explained evidence) — the first usable MVP.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.
 
-## Last verified build/test results (2026-12-05, MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+## Last verified build/test results (MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+- **Phase 5 (2026-12-06):** `swift build` 0 warnings; `scripts/test.sh` **160 tests in 24 suites passed**.
 - **Phase 4:** clean release build **0 warnings**; `scripts/test.sh` **138 tests in 22 suites passed, 3 consecutive runs**; `--self-test` pass; real app checked in demo mode, dark and light (screenshots in docs/screenshots).
 - `swift build -c release` (clean): **0 warnings, 0 errors**.
 - `scripts/test.sh`: **126 tests in 20 suites passed** (≈9 s), 3 consecutive full runs, plus a final run after the permission fix: 126/126.

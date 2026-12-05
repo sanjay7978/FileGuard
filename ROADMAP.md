@@ -8,8 +8,8 @@ Full tasks and acceptance criteria per phase: [docs/MASTER_SPEC.md](docs/MASTER_
 | 1 | Project foundation (app, menu bar, tests, scripts) | 0 | Complete (SwiftPM; Xcode project deferred, ADR-0006) |
 | 2 | File monitoring engine (FSEvents, snapshots, normalization, gaps) | 1 | Complete |
 | 3 | Persistent database & file history (SQLite) | 2 | Complete |
-| 4 | Native user interface (10 screens + menu bar) | 3 | **Complete — awaiting approval** (Incidents/Recovery/Developer screens are labelled placeholders for Phases 6–8) |
-| 5 | File investigation engine (rename/move reconstruction) | 3, 4 | Not started |
+| 4 | Native user interface (10 screens + menu bar) | 3 | Complete (Incidents/Recovery/Developer screens are labelled placeholders for Phases 6–8) |
+| 5 | File investigation engine (rename/move reconstruction) | 3, 4 | **Complete — awaiting approval** |
 | 6 | Smart protection & anomaly detection — **first usable MVP** | 5 | Not started |
 | 7 | Safe recovery & optional versioning | 6 | Not started |
 | 8 | Developer sessions & cloud diagnostics | 6 | Not started |

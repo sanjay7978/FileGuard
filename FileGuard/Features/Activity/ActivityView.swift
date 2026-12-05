@@ -167,7 +167,7 @@ struct ActivityView: View {
         }
         .contextMenu(forSelectionType: FileEvent.ID.self) { ids in
             if let id = ids.first, let e = model.events.first(where: { $0.id == id }) {
-                Button("Show File History") { Task { await app.inspect(e) } }
+                Button("Investigate File") { Task { await app.inspect(e) } }
                 Button("Show in Finder") { reveal(e) }
                     .disabled(e.kind == .removed || e.origin == .demo)
                 Button("Copy Path") {

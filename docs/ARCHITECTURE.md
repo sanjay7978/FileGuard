@@ -73,6 +73,7 @@ Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk A
 | EventNormalizationEngine + FileIdentityEngine | `EventNormalizer` (pure value type; identity correlation, pending removals, gaps), `RawFSEvent`/`FSEventFlags` | Phase 2 |
 | Checkpoints | `FolderCheckpoint`, `CheckpointUpdate` (full/delta), `CheckpointPersistence` (implemented by `FileGuardDatabase`) | ADR-0007, ADR-0010 |
 | DatabaseLayer | `FileGuardDatabase` actor (SQLite: events, records, search, checkpoints, gaps, folders, retention, integrity), `SQLiteConnection` wrapper, `Migrator`/`Schema`; `HistoryStore` protocol (+ `InMemoryHistoryStore` for demo/tests) | Phase 3, ADR-0009/0010, docs/DATABASE.md |
+| InvestigationEngine | `InvestigationEngine` → `Investigation` (steps with evidence, path history, verified location verdict, findings, related candidates, summary); `InvestigationQueries` | Phase 5, ADR-0012 |
 | HistoryEngine + SearchEngine (backend) | `searchFiles` (current + former names, FTS5 trigram), `events(matching:)`, `history(ofRecord:)`, `paths(ofRecord:)` | Phase 3; UI in Phase 4/5 |
 | PermissionManager | `FolderAccessManager` (security-scoped bookmarks) | Entitlements added in Phase 2 |
 | SettingsManager | `SettingsStore` (UserDefaults, injectable suite) | |
@@ -132,3 +133,14 @@ AppModel (@MainActor): live status/folders/gaps/recent events from service strea
 Screen view models → FileGuardDatabase queries: summary, activityHistogram, events(matching:), searchFiles, record/paths/history, gaps(overlapping:)
 ```
 Screenshots: docs/screenshots/. Design decisions and layout rules: ADR-0011.
+
+## Phase 5 investigation (as built)
+```
+record ──► history(ofRecord) ─┐
+            pathHistory ──────┼─► steps (own events + folder moves, cited) ─► locations
+            folderMoves ──────┘
+current path ─► probe.stat + identity compare (+ snapshot identity lookup) ─► LocationVerdict
+records(withIdentity) / recordsMerged / records(sharingNames) / time-window candidates ─► RelatedFile candidates
+gaps(overlapping lifetime) + event patterns ─► Findings  ─► evidence-only summary
+```
+Search: current/former name (FTS5 trigram), known path (any former path), extension, time window, folder, include removed.

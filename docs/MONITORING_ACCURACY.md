@@ -70,3 +70,14 @@ The **observation time** is when FileGuard processed the change, not when it hap
 | Sandboxed app idle, engine running | 0.00 s CPU over 30 s; ~90–100 MB RSS (mostly the SwiftUI baseline) |
 
 Formal benchmarks (100k-item trees, 10-minute idle, search latency) are Phase 9.
+
+## Investigation (Phase 5)
+| Question | What FileGuard can answer | Limits |
+|---|---|---|
+| Where is it now? | Verified on disk by path **and** identity, or found elsewhere through its identity | Only for folders monitored right now; otherwise "can't verify" |
+| What was it called before? | Every name and path it had while monitored | Nothing before FileGuard first saw it |
+| How did it get here? | Its own events, plus folder renames/moves that carried it (cited) | Steps lost to retention are reported missing, not reconstructed |
+| Did it move to another monitored folder? | Linked when the same identity appears within 120 s | A link, not a merge; shown as related |
+| Did it move to another disk, or was it copied? | Only "possible match" (same name and size, nearby in time) | Never confirmed; identity differs across volumes |
+| Is this the same file as one with the same name? | No — names never identify files | Different identities are always kept apart |
+| Was the identifier reused? | Flagged; a file that returns by a move is "probably the same" (low confidence) | Cannot be proven either way |

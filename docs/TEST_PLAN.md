@@ -34,7 +34,31 @@
 - **Manual visual verification (real app, demo mode, via screenshots):** dashboard (dark and light), Activity table (live inserts keep uniform rows), Find a File (former names, removed files), file-details inspector (opened by keyboard: Tab + ↓), Folders. Found and fixed: window content overflowing under the title bar; overlapping live-inserted rows; floating search header in the empty state; truncated columns. Not captured: the Settings window (macOS returned no image while it was on another Space) and the Coming Later screens (sidebar clicks didn't reach the off-Space window; covered by view logic and a test).
 - **Not possible without Xcode:** XCUITest UI automation, VoiceOver audit with Accessibility Inspector.
 
-## Unit tests (Phase 5+, deterministic)
+## Phase 5 (executed)
+`scripts/test.sh` → **160 tests in 24 suites, all passing.**
+- **InvestigationEngine (18, in-memory DB + fake filesystem):**
+  - spec example reconstructed and verified, with every step citing evidence
+  - identical names never merged
+  - atomic replacement followed by path, with the temp file linked
+  - directory rename explained by the cited folder event
+  - a path change without evidence is not invented
+  - reused identifier flagged
+  - a file leaving and returning is "probably the same", kept separate
+  - hard links ambiguous
+  - leaving the folder never called deletion; unlinked → "not proof"
+  - moves between monitored folders linked by identity; moves across volumes only a low-confidence possible match
+  - all location outcomes (different item, found elsewhere, not there, unverified)
+  - history starting mid-life; unknown origin; copies
+  - gaps scoped to the file's folder; demo files never verified
+  - search by known former path, extension and time
+- **Investigation integration (3, real FSEvents):**
+  - spec scenario plus a parent-folder rename → 4 cited steps, verified on disk, found by the original name
+  - real atomic save plus duplicate names
+  - move out ("Trash-like") vs move to another monitored folder
+- **Interface (+2):** investigation model verification on disk; combined search criteria.
+- Benchmarks re-run under heavy unrelated system load (load average ≈9, ffmpeg ≈360% CPU): all queries still sub-second (search by former name 10–11 ms). The Phase 3 numbers on an idle machine remain the reference.
+
+## Unit tests (Phase 6+, deterministic)
 - Normalizer: synthetic raw batches + fake stat results → expected normalized events (port S01–S28 as table-driven tests that don't depend on timing).
 - Identity matching: hard links, ambiguous candidates, inode reuse, case-only rename, NFC/NFD.
 - Checkpoint validation: UUID mismatch, IDs wrapped, `RootChanged`.

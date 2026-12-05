@@ -205,6 +205,19 @@ final class AppModel {
 
     func folderStatus(_ id: MonitoredFolder.ID) -> FolderStatus? { folders.first { $0.folder.id == id } }
 
+    /// An investigator bound to the folders monitored right now. Only folders that are actively monitored
+    /// (and therefore readable) are used to verify locations; demo folders are never checked on disk.
+    func makeInvestigator() -> InvestigationEngine {
+        let demoID = MockMonitoringService.demoFolder.id
+        let roots: [MonitoredFolder.ID: String] = Dictionary(uniqueKeysWithValues: folders.compactMap { f in
+            f.folder.origin == .live && f.state == .monitoring ? (f.folder.id, f.folder.path) : nil
+        })
+        let names: [MonitoredFolder.ID: String] = Dictionary(uniqueKeysWithValues: folders.map { ($0.folder.id, $0.folder.displayName) })
+        return InvestigationEngine(database: database, folderRoot: { roots[$0] },
+                                   folderName: { names[$0] ?? ($0 == demoID ? "Demo Folder" : "a folder no longer monitored") },
+                                   isDemoFolder: { $0 == demoID })
+    }
+
     private func record(_ batch: [FileEvent]) {
         guard !batch.isEmpty else { return }
         recentEvents.insert(contentsOf: batch.reversed(), at: 0)

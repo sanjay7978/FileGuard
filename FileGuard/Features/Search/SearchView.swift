@@ -4,24 +4,54 @@ import SwiftUI
 @MainActor
 @Observable
 final class SearchModel {
+    enum Seen: String, CaseIterable, Identifiable {
+        case any = "Any time", day = "Last 24 hours", week = "Last 7 days", month = "Last 30 days"
+        var id: String { rawValue }
+        func from(_ now: Date) -> Date? {
+            switch self {
+            case .any: nil
+            case .day: now.addingTimeInterval(-86_400)
+            case .week: now.addingTimeInterval(-7 * 86_400)
+            case .month: now.addingTimeInterval(-30 * 86_400)
+            }
+        }
+    }
+
     var text = ""
+    var pathContains = ""
+    var fileExtension = ""
+    var seen: Seen = .any
     var includeRemoved = true
     var folderID: MonitoredFolder.ID?
     private(set) var results: [FileSearchResult] = []
+    /// Description of the last search that ran ("" = none yet).
     private(set) var searchedText = ""
     private(set) var isSearching = false
 
-    var key: String { "\(text)|\(includeRemoved)|\(folderID?.uuidString ?? "")" }
+    var key: String { "\(text)|\(pathContains)|\(fileExtension)|\(seen.rawValue)|\(includeRemoved)|\(folderID?.uuidString ?? "")" }
+
+    func query(now: Date = Date()) -> FileSearchQuery {
+        FileSearchQuery(text: text.trimmingCharacters(in: .whitespaces), folderID: folderID, includeRemoved: includeRemoved,
+                        pathContains: pathContains.isEmpty ? nil : pathContains,
+                        fileExtension: fileExtension.isEmpty ? nil : fileExtension,
+                        seenFrom: seen.from(now), limit: 200)
+    }
+
+    var hasCriteria: Bool {
+        let q = query()
+        return !q.text.isEmpty || q.hasNonTextFilters
+    }
 
     func run(_ db: FileGuardDatabase) async {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { results = []; searchedText = ""; return }
+        guard hasCriteria else { results = []; searchedText = ""; return }
         isSearching = true
         defer { isSearching = false }
-        let r = (try? await db.searchFiles(FileSearchQuery(text: t, folderID: folderID, includeRemoved: includeRemoved, limit: 200))) ?? []
+        let q = query()
+        let r = (try? await db.searchFiles(q)) ?? []
         guard !Task.isCancelled else { return }
         results = r
-        searchedText = t
+        searchedText = [q.text, q.pathContains.map { "in “\($0)”" }, q.fileExtension.map { ".\($0.trimmingCharacters(in: CharacterSet(charactersIn: ".")))" },
+                        seen == .any ? nil : seen.rawValue.lowercased()].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 
@@ -68,6 +98,22 @@ struct SearchView: View {
             .padding(10)
             .background(.background.secondary, in: .rect(cornerRadius: 10))
 
+            HStack(spacing: 8) {
+                TextField("In path (current or former)", text: $model.pathContains)
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                    .accessibilityLabel("Path contains")
+                TextField("Extension", text: $model.fileExtension)
+                    .textFieldStyle(.roundedBorder).frame(width: 100)
+                    .accessibilityLabel("File extension")
+                Picker("Seen", selection: $model.seen) {
+                    ForEach(SearchModel.Seen.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .fixedSize()
+                .help("Files FileGuard knew about during this period")
+                Spacer()
+            }
+            .controlSize(.small)
+
             HStack(spacing: 12) {
                 Picker("Folder", selection: $model.folderID) {
                     Text("All Folders").tag(MonitoredFolder.ID?.none)
@@ -88,7 +134,7 @@ struct SearchView: View {
             ContentUnavailableView {
                 Label("Find a file", systemImage: "doc.text.magnifyingglass")
             } description: {
-                Text("Type part of a name — even an old one. FileGuard follows files across renames and moves, so “Assignment” also finds a file now called “DBMS_Final.pdf” if it was once named that.")
+                Text("Type part of a name — even an old one — or search by a path it was in, an extension or a time. FileGuard follows files across renames and moves, so “Assignment” also finds a file now called “DBMS_Final.pdf” if it was once named that.")
             }
         } else if model.results.isEmpty {
             ContentUnavailableView.search(text: model.searchedText)

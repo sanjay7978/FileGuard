@@ -32,10 +32,27 @@ public struct FileSearchQuery: Sendable, Hashable {
     public var text: String
     public var folderID: MonitoredFolder.ID?
     public var includeRemoved: Bool
+    /// Part of a path the file has had (current or former), e.g. "Documents/College".
+    public var pathContains: String?
+    /// Extension without the dot, matched against any name the file has had.
+    public var fileExtension: String?
+    /// The file was known to FileGuard at some time within [seenFrom, seenTo].
+    public var seenFrom: Date?
+    public var seenTo: Date?
     public var limit: Int
     public var offset: Int
 
-    public init(text: String, folderID: MonitoredFolder.ID? = nil, includeRemoved: Bool = true, limit: Int = 50, offset: Int = 0) {
+    public var hasNonTextFilters: Bool {
+        !(pathContains ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+            || !(fileExtension ?? "").trimmingCharacters(in: .whitespaces).isEmpty || seenFrom != nil || seenTo != nil
+    }
+
+    public init(text: String, folderID: MonitoredFolder.ID? = nil, includeRemoved: Bool = true, pathContains: String? = nil,
+                fileExtension: String? = nil, seenFrom: Date? = nil, seenTo: Date? = nil, limit: Int = 50, offset: Int = 0) {
+        self.pathContains = pathContains
+        self.fileExtension = fileExtension
+        self.seenFrom = seenFrom
+        self.seenTo = seenTo
         self.text = text
         self.folderID = folderID
         self.includeRemoved = includeRemoved

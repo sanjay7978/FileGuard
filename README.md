@@ -19,7 +19,7 @@
 
 FileGuard watches **only the folders you choose**. It records what changes in them and rebuilds the story of each file: created, renamed, moved, modified, removed. It warns you when something unusual happens, like 500 files disappearing in 30 seconds, and it is **honest about what it doesn't know**.
 
-> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–4 are complete: research, the app foundation, a tested FSEvents monitoring engine, a persistent SQLite history, and the native interface. Incident detection (Phase 6) is next on the way to the first MVP. Follow the [roadmap](ROADMAP.md).
+> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–5 are complete: research, the app foundation, a tested FSEvents monitoring engine, a persistent SQLite history, the native interface, and evidence-based file investigation. Incident detection (Phase 6, the first MVP) is next. Follow the [roadmap](ROADMAP.md).
 
 ## 📸 Screenshots
 <p align="center">
@@ -85,7 +85,7 @@ Requires macOS 15+ and Swift 6 (Xcode **or** just the Command Line Tools: `xcode
 
 ```bash
 git clone https://github.com/sanjay7978/FileGuard.git && cd FileGuard
-scripts/test.sh            # 138 unit, integration and benchmark tests (Swift Testing)
+scripts/test.sh            # 160 unit, integration and benchmark tests (Swift Testing)
 scripts/run.sh --demo      # build a sandboxed FileGuard.app and launch it with simulated data
 ```
 
@@ -119,8 +119,8 @@ More detail is in [poc/README.md](poc/README.md).
 
 | 3 | Persistent history (SQLite) | ✅ Done |
 | 4 | Native UI | ✅ Done |
-| 5 | File investigation | 🔜 Next |
-| 6 | Anomaly detection (**first MVP**) | ⏳ |
+| 5 | File investigation | ✅ Done |
+| 6 | Anomaly detection (**first MVP**) | 🔜 Next |
 | 7 | Safe recovery and optional versioning | ⏳ |
 | 8 | Developer sessions and cloud diagnostics | ⏳ |
 | 9 | Security, reliability and performance | ⏳ |

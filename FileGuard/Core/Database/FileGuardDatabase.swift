@@ -13,7 +13,8 @@ import SQLite3
 public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     public nonisolated let url: URL?
     public nonisolated let recovery: DatabaseRecovery?
-    private let db: SQLiteConnection
+    /// Module-internal so query extensions in other files (InvestigationQueries.swift) can use it.
+    let db: SQLiteConnection
     private var retryBuffer: [FileEvent] = []
     private var lostEventsByFolder: [MonitoredFolder.ID: Int] = [:]
     public let maxRetryBuffer: Int
@@ -292,12 +293,12 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
 
     // MARK: - Reading events
 
-    private static let eventColumns = """
+    static let eventColumns = """
         uuid, folder_id, kind, confidence, path, previous_path, item_kind, device, inode, observed_at,
         source_event_ids, notes, origin, raw_flags, size, modified_at
         """
 
-    private static func event(_ r: SQLiteRow) -> FileEvent {
+    static func event(_ r: SQLiteRow) -> FileEvent {
         let ids = r.optionalString(10)?.split(separator: ",").compactMap { UInt64($0) } ?? []
         return FileEvent(id: UUID(uuidString: r.string(0)) ?? UUID(), folderID: UUID(uuidString: r.string(1)) ?? UUID(),
                          kind: FileEventKind(rawValue: r.string(2)) ?? .transient,
@@ -389,9 +390,9 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
 
     // MARK: - Records & search
 
-    private static let recordColumns = "id, folder_id, device, inode, item_kind, current_path, current_name, status, first_seen_at, last_seen_at, removed_at, size, modified_at"
+    static let recordColumns = "id, folder_id, device, inode, item_kind, current_path, current_name, status, first_seen_at, last_seen_at, removed_at, size, modified_at"
 
-    private static func record(_ r: SQLiteRow) -> FileRecord {
+    static func record(_ r: SQLiteRow) -> FileRecord {
         FileRecord(id: r.int64(0), folderID: UUID(uuidString: r.string(1)) ?? UUID(),
                    identity: r.isNull(2) ? nil : FileIdentity(device: r.uint64(2), inode: r.uint64(3)),
                    itemKind: r.optionalString(4).flatMap(ItemKind.init(rawValue:)), currentPath: r.string(5),
@@ -413,34 +414,48 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     /// Uses the trigram index for ≥3 characters, otherwise a scan of known names.
     public func searchFiles(_ q: FileSearchQuery) throws -> [FileSearchResult] {
         let text = q.text.trimmingCharacters(in: .whitespaces).searchNormalized
-        guard !text.isEmpty else { return [] }
+        guard !text.isEmpty || q.hasNonTextFilters else { return [] }
         let pattern = "%" + Self.escapeLike(text) + "%"
-        let candidates: String
-        var args: [SQLBindable]
-        if text.count >= 3 && !text.contains("%") && !text.contains("_") && !text.contains("\\") {
-            candidates = "SELECT record_id FROM name_index WHERE name LIKE ?"   // trigram-accelerated
-            args = ["%" + text + "%"]
-        } else {
-            candidates = "SELECT record_id FROM record_paths WHERE name LIKE ? ESCAPE '\\'"
-            args = [pattern]
+        var clauses: [String] = []
+        var args: [SQLBindable] = []
+        if !text.isEmpty {
+            if text.count >= 3 && !text.contains("%") && !text.contains("_") && !text.contains("\\") {
+                clauses.append("r.id IN (SELECT record_id FROM name_index WHERE name LIKE ?)")   // trigram-accelerated
+                args.append("%" + text + "%")
+            } else {
+                clauses.append("r.id IN (SELECT record_id FROM record_paths WHERE name LIKE ? ESCAPE '\\')")
+                args.append(pattern)
+            }
         }
-        var filters = ""
-        if let f = q.folderID { filters += " AND r.folder_id = ?"; args.append(f) }
-        if !q.includeRemoved { filters += " AND r.status = 'present'" }
+        if let p = q.pathContains?.trimmingCharacters(in: CharacterSet(charactersIn: " /")), !p.isEmpty {
+            // Known path: matches any path the file has had (current or former).
+            clauses.append("EXISTS (SELECT 1 FROM record_paths kp WHERE kp.record_id = r.id AND kp.path LIKE ? ESCAPE '\\')")
+            args.append("%" + Self.escapeLike(p.searchNormalized) + "%")
+        }
+        if let x = q.fileExtension?.trimmingCharacters(in: CharacterSet(charactersIn: ". ")), !x.isEmpty {
+            clauses.append("EXISTS (SELECT 1 FROM record_paths xp WHERE xp.record_id = r.id AND xp.name LIKE ? ESCAPE '\\')")
+            args.append("%." + Self.escapeLike(x.searchNormalized))
+        }
+        // Time range: the file was known to FileGuard at some point inside [from, to].
+        if let from = q.seenFrom { clauses.append("COALESCE(r.removed_at, r.last_seen_at) >= ?"); args.append(from) }
+        if let to = q.seenTo { clauses.append("r.first_seen_at <= ?"); args.append(to) }
+        if let f = q.folderID { clauses.append("r.folder_id = ?"); args.append(f) }
+        if !q.includeRemoved { clauses.append("r.status = 'present'") }
         args += [max(0, q.limit), max(0, q.offset)]
         let records = try db.rows("""
             SELECT \(Self.recordColumns.split(separator: ",").map { "r." + $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", "))
-            FROM file_records r WHERE r.id IN (\(candidates))\(filters)
+            FROM file_records r WHERE \(clauses.joined(separator: " AND "))
             ORDER BY (r.status = 'present') DESC, r.last_seen_at DESC, r.id DESC LIMIT ? OFFSET ?
             """, args, Self.record)
         return try records.map { rec in
-            let names = try db.rows("SELECT DISTINCT name FROM record_paths WHERE record_id = ? AND name LIKE ? ESCAPE '\\' ORDER BY first_seen_at",
-                                    [rec.id, pattern]) { $0.string(0) }
+            let names = text.isEmpty ? [] :
+                try db.rows("SELECT DISTINCT name FROM record_paths WHERE record_id = ? AND name LIKE ? ESCAPE '\\' ORDER BY first_seen_at",
+                            [rec.id, pattern]) { $0.string(0) }
             return FileSearchResult(record: rec, matchedNames: names)
         }
     }
 
-    private static func escapeLike(_ s: String) -> String {
+    static func escapeLike(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
     }
 

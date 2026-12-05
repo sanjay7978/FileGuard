@@ -98,28 +98,52 @@ struct InterfaceModelTests {
         await m.run(d)
         #expect(m.results.isEmpty)
 
-        let detail = FileDetailModel(recordID: recordID)
-        await detail.load(d) { _ in nil }
-        #expect(detail.record?.currentName == "DBMS.pdf")
-        #expect(detail.previousNames == ["Assignment.pdf"])
-        #expect(detail.timeline.map(\.kind) == [.created, .moved])
-        #expect(detail.weakestConfidence == .inferredHigh)
-        #expect(detail.existsNow == nil)       // folder not monitored here: FileGuard says it can't verify
+        let f = folder.id
+        let detail = InvestigationModel(recordID: recordID)
+        await detail.load(InvestigationEngine(database: d, folderRoot: { _ in nil }, folderName: { $0 == f ? "W" : "?" }))
+        let inv = try #require(detail.investigation)
+        #expect(inv.record.currentName == "DBMS.pdf")
+        #expect(inv.previousNames == ["Assignment.pdf"])
+        #expect(inv.steps.map(\.kind) == [.event(.created), .event(.moved)])
+        #expect(inv.overallConfidence == .inferredHigh)
+        if case .unverified = inv.verdict {} else { Issue.record("folder not monitored here: must not claim verification") }
     }
 
     @Test func detailVerifiesLocationOnDisk() async throws {
         let ws = FileManager.default.temporaryDirectory.appendingPathComponent("fg-detail-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: ws, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: ws) }
+        let root = canonicalPath(ws)
         let d = try await db()
         try await d.append([FileEvent(folderID: folder.id, kind: .created, confidence: .observed, path: "here.txt", itemKind: .file,
-                                      identity: .init(device: 1, inode: 3), observedAt: now, origin: .live)])
-        let detail = FileDetailModel(recordID: 1)
-        await detail.load(d) { _ in ws.path }
-        #expect(detail.existsNow == false)      // recorded, but not on disk: never claims it is there
-        FileManager.default.createFile(atPath: ws.appendingPathComponent("here.txt").path, contents: Data())
-        await detail.load(d) { _ in ws.path }
-        #expect(detail.existsNow == true)
+                                      identity: nil, observedAt: now, origin: .live)])
+        let engine = InvestigationEngine(database: d, folderRoot: { _ in root })
+        let detail = InvestigationModel(recordID: 1)
+        await detail.load(engine)
+        #expect(detail.investigation?.verdict == .notAtLastKnownPath(path: "here.txt"))   // recorded, not on disk: never claims it is there
+        FileManager.default.createFile(atPath: root + "/here.txt", contents: Data())
+        await detail.load(engine)
+        #expect(detail.investigation?.verdict == .verifiedPresent(path: "here.txt"))
+        #expect(detail.investigation?.verdict.revealablePath == "here.txt")
+    }
+
+    @Test func searchModelCombinesCriteria() async throws {
+        let d = try await db()
+        try await d.append([FileEvent(folderID: folder.id, kind: .created, confidence: .observed, path: "Docs/a.pdf", itemKind: .file,
+                                      identity: .init(device: 1, inode: 70), observedAt: Date(), origin: .live),
+                            FileEvent(folderID: folder.id, kind: .created, confidence: .observed, path: "Other/b.txt", itemKind: .file,
+                                      identity: .init(device: 1, inode: 71), observedAt: Date(), origin: .live)])
+        let m = SearchModel()
+        #expect(!m.hasCriteria)
+        m.pathContains = "Docs"
+        await m.run(d)
+        #expect(m.results.map(\.record.currentName) == ["a.pdf"] && m.searchedText.contains("Docs"))
+        m.pathContains = ""; m.fileExtension = "txt"
+        await m.run(d)
+        #expect(m.results.map(\.record.currentName) == ["b.txt"])
+        m.fileExtension = ""; m.seen = .day
+        await m.run(d)
+        #expect(m.results.count == 2)
     }
 
     @Test func dashboardModelLoads() async throws {

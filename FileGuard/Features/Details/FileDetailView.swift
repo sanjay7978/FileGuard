@@ -1,77 +1,67 @@
 import FileGuardCore
 import SwiftUI
 
+/// Loads an evidence-based investigation of one file (runs in the database actor; verification reads metadata only).
 @MainActor
 @Observable
-final class FileDetailModel {
+final class InvestigationModel {
     let recordID: Int64
-    private(set) var record: FileRecord?
-    private(set) var paths: [String] = []
-    private(set) var timeline: [FileEvent] = []
-    private(set) var gaps: [MonitoringGap] = []
-    private(set) var existsNow: Bool?
+    private(set) var investigation: Investigation?
     private(set) var loaded = false
 
     init(recordID: Int64) { self.recordID = recordID }
 
-    /// - Parameter folderPath: path of a monitored folder by id (nil when not monitored / demo: can't verify).
-    func load(_ db: FileGuardDatabase, folderPath: (MonitoredFolder.ID) -> String?) async {
-        guard let r = try? await db.record(id: recordID) else { loaded = true; return }
-        record = r
-        paths = (try? await db.paths(ofRecord: recordID)) ?? []
-        timeline = (try? await db.history(ofRecord: recordID)) ?? []
-        gaps = (try? await db.gaps(folderID: r.folderID, overlapping: r.firstSeenAt, r.removedAt ?? Date())) ?? []
-        existsNow = folderPath(r.folderID).map { Finder.exists(folderPath: $0, relativePath: r.currentPath) }
+    func load(_ engine: InvestigationEngine) async {
+        investigation = try? await engine.investigate(recordID: recordID)
         loaded = true
     }
-
-    /// Former names, oldest first, excluding the current one.
-    var previousNames: [String] {
-        var seen = Set<String>()
-        return paths.map { Fmt.name($0) }.filter { $0 != record?.currentName && seen.insert($0).inserted }
-    }
-
-    /// Weakest confidence among the observed changes (how much of the story is inferred).
-    var weakestConfidence: Confidence? { timeline.map(\.confidence).max() }
 }
 
+/// The file-details inspector: what happened to this file, with evidence and uncertainty.
 struct FileDetailView: View {
     @Environment(AppModel.self) private var app
-    @State private var model: FileDetailModel
+    @State private var model: InvestigationModel
 
-    init(recordID: Int64) { _model = State(initialValue: FileDetailModel(recordID: recordID)) }
-
-    private var folder: MonitoredFolder? { model.record.flatMap { app.folderStatus($0.folderID)?.folder } }
-    private var isDemo: Bool { model.record?.folderID == MockMonitoringService.demoFolder.id }
+    init(recordID: Int64) { _model = State(initialValue: InvestigationModel(recordID: recordID)) }
 
     var body: some View {
         ScrollView {
-            if let r = model.record {
+            if let inv = model.investigation {
                 VStack(alignment: .leading, spacing: 18) {
-                    header(r)
-                    location(r)
-                    if !model.previousNames.isEmpty { previousNames }
-                    timeline
-                    confidence
-                    recoverability(r)
-                    metadata(r)
+                    Header(inv: inv)
+                    VerdictCard(inv: inv)
+                    Text(inv.summary).font(.callout).textSelection(.enabled)
+                        .accessibilityLabel("Summary: \(inv.summary)")
+                    if !inv.findings.isEmpty { FindingsSection(findings: inv.findings) }
+                    if inv.locations.count > 1 { PathHistory(inv: inv) }
+                    Timeline(steps: inv.steps)
+                    if !inv.related.isEmpty { RelatedSection(related: inv.related) }
+                    MetadataSection(record: inv.record)
                 }
                 .padding(16)
             } else if model.loaded {
                 ContentUnavailableView("File not found", systemImage: "questionmark.folder",
                                        description: Text("This record may have been removed by history retention or Clear History."))
             } else {
-                ProgressView().padding(40)
+                ProgressView("Investigating…").padding(40)
             }
         }
         .task(id: app.dataVersion) {
-            await model.load(app.database) { id in
-                id == MockMonitoringService.demoFolder.id ? nil : app.folderStatus(id)?.folder.path
-            }
+            try? await Task.sleep(for: .milliseconds(model.loaded ? 300 : 0))
+            guard !Task.isCancelled else { return }
+            await model.load(app.makeInvestigator())
         }
     }
+}
 
-    private func header(_ r: FileRecord) -> some View {
+// MARK: - Sections
+
+private struct Header: View {
+    @Environment(AppModel.self) private var app
+    let inv: Investigation
+
+    var body: some View {
+        let r = inv.record
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: r.itemKind == .directory ? "folder.fill" : "doc.fill")
                 .font(.system(size: 32)).foregroundStyle(r.status == .present ? Color.accentColor : .secondary)
@@ -80,111 +70,256 @@ struct FileDetailView: View {
                 Text(r.currentName).font(.title2.weight(.semibold)).textSelection(.enabled)
                 HStack(spacing: 6) {
                     StatusChip(status: r.status)
-                    if isDemo { DemoBadge() }
+                    if case .demo = inv.verdict { DemoBadge() }
+                    ConfidenceBadge(confidence: inv.overallConfidence, compact: true)
+                        .help("The weakest step in this history")
+                }
+                if inv.previousNames.count > 0 {
+                    Text("Also known as \(inv.previousNames.map { "“\($0)”" }.joined(separator: ", "))")
+                        .font(.caption).foregroundStyle(.purple)
                 }
             }
         }
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func location(_ r: FileRecord) -> some View {
-        DetailSection(title: r.status == .present ? "Current location" : "Last known location", systemImage: "mappin.and.ellipse") {
-            Text("\(app.folderName(r.folderID)) › \(r.currentPath)")
-                .font(.callout.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            if isDemo {
-                Label("Demo file — not on this Mac", systemImage: "theatermasks").font(.caption).foregroundStyle(.purple)
-            } else if let exists = model.existsNow {
-                if exists {
-                    Label("Verified just now: the file is at this location", systemImage: "checkmark.seal.fill")
-                        .font(.caption).foregroundStyle(.green)
-                    Button("Show in Finder", systemImage: "folder") {
-                        if let f = folder, !Finder.revealIfPresent(folderPath: f.path, relativePath: r.currentPath) {
-                            app.lastError = .folderNotAllowed(displayName: r.currentName, reason: "it moved after it was verified")
-                        }
-                    }
+private struct VerdictCard: View {
+    @Environment(AppModel.self) private var app
+    let inv: Investigation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(inv.verdict.headline, systemImage: symbol).font(.headline).foregroundStyle(tint)
+            Text(detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            if let path = inv.verdict.revealablePath {
+                Button("Show in Finder", systemImage: "folder") { reveal(path) }
                     .controlSize(.small)
-                } else {
-                    Label("Not at this location now", systemImage: "xmark.seal").font(.caption).foregroundStyle(.orange)
+                    .help("FileGuard checks again that it's there before opening Finder")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.10), in: .rect(cornerRadius: 10))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func reveal(_ path: String) {
+        guard let folder = app.folderStatus(inv.record.folderID)?.folder,
+              Finder.revealIfPresent(folderPath: folder.path, relativePath: path) else {
+            app.lastError = .folderNotAllowed(displayName: inv.record.currentName, reason: "it moved after it was verified. Its history will update shortly")
+            return
+        }
+    }
+
+    private var detail: String {
+        let folder = app.folderName(inv.record.folderID)
+        switch inv.verdict {
+        case .verifiedPresent(let p): return "\(folder) › \(p)"
+        case .foundElsewhere(let p): return "\(folder) › \(p) — found by its identity; the move isn't recorded yet."
+        case .unverified(let p, let why): return "Last recorded at \(folder) › \(p). Can't check because \(why)."
+        case .notAtLastKnownPath(let p): return "Last recorded at \(folder) › \(p), but nothing is there now."
+        case .differentItemAtPath(let p): return "\(folder) › \(p) now holds a different file."
+        case .leftMonitoredFolder(let p, let at): return "Left from \(folder) › \(p) on \(at.formatted(date: .abbreviated, time: .shortened)). Check the Trash or other folders — FileGuard can't see where it went."
+        case .unlinked(let p, let at): return "Removed from \(folder) › \(p) on \(at.formatted(date: .abbreviated, time: .shortened)). Not proof the data is gone: a backup, a copy or the Trash may have it."
+        case .removedUnknown(let p, let at): return "No longer at \(folder) › \(p) (noticed \(at.formatted(date: .abbreviated, time: .shortened))). How it disappeared is unknown."
+        case .mergedIntoAnother: return "A temporary file an app used while saving; its content became another file's new version."
+        case .demo(let p): return "\(folder) › \(p) — simulated, nothing to check on this Mac."
+        }
+    }
+
+    private var symbol: String {
+        switch inv.verdict {
+        case .verifiedPresent, .foundElsewhere: "checkmark.seal.fill"
+        case .unverified, .demo: "questionmark.circle"
+        case .notAtLastKnownPath, .differentItemAtPath, .removedUnknown: "exclamationmark.triangle.fill"
+        case .leftMonitoredFolder: "arrow.up.right.square"
+        case .unlinked: "minus.circle"
+        case .mergedIntoAnother: "arrow.triangle.merge"
+        }
+    }
+
+    private var tint: Color {
+        switch inv.verdict {
+        case .verifiedPresent, .foundElsewhere: .green
+        case .demo: .purple
+        case .unverified, .mergedIntoAnother: .secondary
+        default: .orange
+        }
+    }
+}
+
+private struct FindingsSection: View {
+    let findings: [Finding]
+
+    var body: some View {
+        DetailSection(title: "Things to know", systemImage: "lightbulb") {
+            ForEach(findings) { f in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: f.severity == .info ? "info.circle" : "exclamationmark.triangle")
+                        .foregroundStyle(f.severity == .info ? Color.blue : .orange).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(f.title).font(.callout.weight(.medium))
+                        Text(f.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 }
-            } else {
-                Label("Can't verify: the folder isn't being monitored now", systemImage: "questionmark.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(f.severity == .info ? "Note" : "Uncertain"): \(f.title). \(f.detail)")
             }
         }
     }
+}
 
-    private var previousNames: some View {
-        DetailSection(title: "Previous names", systemImage: "clock.arrow.circlepath") {
-            ForEach(model.previousNames, id: \.self) { Text($0).font(.callout).textSelection(.enabled) }
+private struct PathHistory: View {
+    let inv: Investigation
+
+    var body: some View {
+        DetailSection(title: "Where it has been", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
+            ForEach(Array(inv.locations.enumerated()), id: \.element.id) { i, seg in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1).").font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(seg.path).font(.caption.monospaced()).textSelection(.enabled)
+                        Text("from \(seg.since.formatted(date: .abbreviated, time: .shortened))\(seg.until.map { " to \($0.formatted(date: .abbreviated, time: .shortened))" } ?? " — last known")")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+            }
         }
     }
+}
 
-    private var timeline: some View {
-        DetailSection(title: "Observed changes", systemImage: "list.bullet") {
-            if model.timeline.isEmpty {
-                Text("No changes recorded (older history may have been removed by retention).").font(.callout).foregroundStyle(.secondary)
+private struct Timeline: View {
+    let steps: [InvestigationStep]
+
+    var body: some View {
+        DetailSection(title: "What happened", systemImage: "list.bullet") {
+            if steps.isEmpty {
+                Text("No changes are recorded for this file (they may have been removed by history retention).")
+                    .font(.callout).foregroundStyle(.secondary)
             }
-            ForEach(Array(model.timeline.enumerated()), id: \.element.id) { i, e in
-                TimelineRow(event: e, isLast: i == model.timeline.count - 1)
+            ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
+                StepRow(step: s, isLast: i == steps.count - 1)
             }
             Text("Times are when FileGuard observed each change, not necessarily when it happened.")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
     }
+}
 
-    private var confidence: some View {
-        DetailSection(title: "How complete is this history?", systemImage: "checkmark.shield") {
-            if let w = model.weakestConfidence {
+private struct StepRow: View {
+    let step: InvestigationStep
+    let isLast: Bool
+    @State private var expanded = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 0) {
+                Image(systemName: symbol).foregroundStyle(tint)
+                if !isLast { Rectangle().fill(.separator).frame(width: 1).frame(maxHeight: .infinity) }
+            }
+            .frame(width: 18)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("Weakest step:").font(.callout)
-                    ConfidenceBadge(confidence: w)
+                    Text(step.summary).font(.callout.weight(.medium))
+                    ConfidenceBadge(confidence: step.confidence, compact: true)
                 }
-            }
-            if model.gaps.isEmpty {
-                Label("No monitoring gaps while FileGuard knew this file", systemImage: "checkmark.circle")
-                    .font(.callout).foregroundStyle(.green)
-            } else {
-                Label("\(model.gaps.count) monitoring gap\(model.gaps.count == 1 ? "" : "s") during this file's history — changes in those periods may be missing or merged.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                ForEach(model.gaps.prefix(3)) { g in
-                    Text("• \(g.reason.displayName), \(g.detectedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
+                if let from = step.fromPath, from != step.toPath {
+                    Text("\(from) → \(step.toPath)").font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                } else {
+                    Text(step.toPath).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
+                Text(step.at.formatted(date: .abbreviated, time: .standard)).font(.caption2).foregroundStyle(.tertiary)
+                DisclosureGroup("Evidence", isExpanded: $expanded) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(step.evidence.basis, id: \.self) { Text("• \($0)").font(.caption) }
+                        Text("FileGuard event \(step.evidence.eventIDs.map { String($0.uuidString.prefix(8)) }.joined(separator: ", "))")
+                            .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        if !step.evidence.fsEventIDs.isEmpty {
+                            Text("macOS event IDs: \(step.evidence.fsEventIDs.map(String.init).joined(separator: ", "))")
+                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
+                    .textSelection(.enabled)
+                    .padding(.top, 2)
+                }
+                .font(.caption)
             }
-            Text("FileGuard cannot tell which app made a change.").font(.caption).foregroundStyle(.secondary)
+            .padding(.bottom, isLast ? 0 : 10)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch step.kind {
+        case .event(let k): k.symbol
+        case .movedWithFolder: "folder.badge.gearshape"
         }
     }
 
-    private func recoverability(_ r: FileRecord) -> some View {
-        DetailSection(title: "Recovery", systemImage: "arrow.uturn.backward.circle") {
-            switch r.status {
-            case .present:
-                Text(model.existsNow == true ? "The file exists at its current location." : "The file was last recorded as present.")
-                    .font(.callout)
-            case .removed:
-                Text("FileGuard doesn't know whether a copy exists. If it was moved to the Trash, check the Trash in Finder. Time Machine or another backup may also have it.")
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-            case .merged:
-                Text("This was a temporary file that became the new version of another file (an app's save). There is nothing separate to recover.")
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 6) {
-                ComingLaterBadge(phase: 7)
-                Text("Guided recovery and optional versioning are not available yet.").font(.caption).foregroundStyle(.secondary)
+    private var tint: Color {
+        switch step.kind {
+        case .event(let k): k.tint
+        case .movedWithFolder: .purple
+        }
+    }
+}
+
+private struct RelatedSection: View {
+    @Environment(AppModel.self) private var app
+    let related: [RelatedFile]
+
+    var body: some View {
+        DetailSection(title: "Possibly related", systemImage: "link") {
+            Text("Shown for context. FileGuard never merges these into this file's history.")
+                .font(.caption2).foregroundStyle(.tertiary)
+            ForEach(related) { rel in
+                Button { app.inspect(recordID: rel.record.id) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(label(rel.relation)).font(.caption.weight(.semibold))
+                            if rel.confidence != .unknown { ConfidenceBadge(confidence: rel.confidence, compact: true) }
+                        }
+                        Text("\(rel.record.currentName) — \(app.folderName(rel.record.folderID)) › \(rel.record.currentPath)")
+                            .font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                        Text(rel.reason).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows that file's history")
             }
         }
     }
 
-    private func metadata(_ r: FileRecord) -> some View {
+    private func label(_ r: RelatedFile.Relation) -> String {
+        switch r {
+        case .continuedInAnotherFolder: "Continued in another folder"
+        case .cameFromAnotherFolder: "Came from another folder"
+        case .possibleContinuation: "Possible match (not confirmed)"
+        case .probablySameFileReturning: "Probably the same file, at another time"
+        case .reusedIdentity: "Different file, same identifier"
+        case .hardLink: "Another name for this file"
+        case .sameName: "Different file, same name"
+        case .mergedTemporary: "Temporary save file"
+        }
+    }
+}
+
+private struct MetadataSection: View {
+    let record: FileRecord
+
+    var body: some View {
         DetailSection(title: "Details", systemImage: "info.circle") {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                row("Kind", r.itemKind.map { $0.rawValue.capitalized } ?? "Unknown")
-                row("Size", Fmt.bytes(r.size))
-                row("Modified", r.modifiedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Unknown")
-                row("First seen", r.firstSeenAt.formatted(date: .abbreviated, time: .shortened))
-                row(r.status == .present ? "Last change" : "Removed", (r.removedAt ?? r.lastSeenAt).formatted(date: .abbreviated, time: .shortened))
-                row("File identity", r.identity.map { "device \($0.device), inode \($0.inode)" } ?? "Unknown")
+                row("Kind", record.itemKind.map { $0.rawValue.capitalized } ?? "Unknown")
+                row("Size", Fmt.bytes(record.size))
+                row("Modified", record.modifiedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Unknown")
+                row("First seen", record.firstSeenAt.formatted(date: .abbreviated, time: .shortened))
+                row(record.status == .present ? "Last change" : "Removed", (record.removedAt ?? record.lastSeenAt).formatted(date: .abbreviated, time: .shortened))
+                row("File identity", record.identity.map { "device \($0.device), inode \($0.inode)" } ?? "Unknown")
             }
             .font(.caption)
         }
@@ -198,7 +333,7 @@ struct FileDetailView: View {
     }
 }
 
-private struct DetailSection<Content: View>: View {
+struct DetailSection<Content: View>: View {
     let title: String
     let systemImage: String
     @ViewBuilder var content: () -> Content
@@ -209,50 +344,5 @@ private struct DetailSection<Content: View>: View {
                 .accessibilityAddTraits(.isHeader)
             content()
         }
-    }
-}
-
-private struct TimelineRow: View {
-    let event: FileEvent
-    let isLast: Bool
-    @State private var expanded = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 0) {
-                Image(systemName: event.kind.symbol).foregroundStyle(event.kind.tint).font(.body)
-                if !isLast { Rectangle().fill(.separator).frame(width: 1).frame(maxHeight: .infinity) }
-            }
-            .frame(width: 18)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(event.kind.displayName).font(.callout.weight(.medium))
-                    ConfidenceBadge(confidence: event.confidence, compact: true)
-                }
-                if let p = event.previousPath {
-                    Text("\(p) → \(event.path)").font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(event.path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-                Text(event.observedAt.formatted(date: .abbreviated, time: .standard)).font(.caption2).foregroundStyle(.tertiary)
-                if !event.notes.isEmpty || !event.sourceEventIDs.isEmpty {
-                    DisclosureGroup("Evidence", isExpanded: $expanded) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(event.notes, id: \.self) { Text("• \($0)").font(.caption).fixedSize(horizontal: false, vertical: true) }
-                            if !event.sourceEventIDs.isEmpty {
-                                Text("macOS event IDs: \(event.sourceEventIDs.map(String.init).joined(separator: ", "))")
-                                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
-                    .font(.caption)
-                }
-            }
-            .padding(.bottom, isLast ? 0 : 10)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
