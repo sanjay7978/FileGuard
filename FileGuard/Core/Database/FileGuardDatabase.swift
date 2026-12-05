@@ -593,7 +593,7 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     /// removed from disk. Monitoring state (folders, checkpoints, snapshots) is kept.
     public func removeAll() throws {
         try db.transaction {
-            for t in ["file_events", "record_paths", "name_index", "recovery_records", "file_records", "monitoring_gaps"] {
+            for t in ["incident_events", "incidents", "file_events", "record_paths", "name_index", "recovery_records", "file_records", "monitoring_gaps"] {
                 try db.run("DELETE FROM \(t)")
             }
         }
@@ -618,7 +618,10 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
         report.eventsDeleted = try deleteEvents("observed_at < ?", [cutoff])
         report.gapsDeleted = try db.transaction { () -> Int in
             try db.run("DELETE FROM monitoring_gaps WHERE detected_at < ?", [cutoff])
-            return db.changes
+            let gaps = db.changes
+            // Closed incidents older than the cutoff go too (open ones stay until the user handles them).
+            try db.run("DELETE FROM incidents WHERE status != 'open' AND updated_at < ?", [cutoff])
+            return gaps
         }
         var guardrail = 0
         while sizeInBytes > policy.maxDatabaseBytes && guardrail < 10_000 {

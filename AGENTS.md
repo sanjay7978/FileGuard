@@ -40,6 +40,7 @@ Start simple; split into packages/targets only with a clear testing/architecture
 - No third-party dependencies without an ADR (ADR-0009).
 - UI (ADR-0011): no `.fixedSize(horizontal: false, vertical: true)` on text outside a scroll view (it breaks the window's minimum size); uniform row heights in live-updating `Table`/`List`; queries only in the database actor, debounced via `dataVersion`; demo data always labelled; unbuilt screens stay in "Coming Later" with their phase; verify a file exists before Reveal in Finder.
 - Investigation (ADR-0012): every step/finding cites evidence; no step without a stored event (own or parent folder); related files are candidates, never merged; only verified paths are revealable.
+- Incidents (ADR-0013): explain counts, span, threshold and benign causes; never use malware/ransomware/virus/attack wording; never act on files, apps or processes; alerts obey NotificationPolicy.
 - UI check: `open -n build/FileGuard.app --args --demo --appearance light|dark`.
 - Swift API Design Guidelines; small types; value types for models; `actor` for shared mutable state.
 - No blocking work on the main thread; bounded queues + backpressure for event ingestion.

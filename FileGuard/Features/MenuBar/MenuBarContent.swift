@@ -15,7 +15,11 @@ struct MenuBarContent: View {
         if !model.openGaps.isEmpty {
             Text("⚠︎ \(model.openGaps.count) monitoring gap\(model.openGaps.count == 1 ? "" : "s") open")
         }
-        Text("Incidents: not available yet (Phase 6)")
+        if model.openIncidentCount > 0 {
+            Button("⚠︎ \(model.openIncidentCount) incident\(model.openIncidentCount == 1 ? "" : "s") to review…") { show(.incidents) }
+        } else {
+            Text("No open incidents")
+        }
 
         Divider()
 

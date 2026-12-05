@@ -19,7 +19,7 @@
 
 FileGuard watches **only the folders you choose**. It records what changes in them and rebuilds the story of each file: created, renamed, moved, modified, removed. It warns you when something unusual happens, like 500 files disappearing in 30 seconds, and it is **honest about what it doesn't know**.
 
-> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–5 are complete: research, the app foundation, a tested FSEvents monitoring engine, a persistent SQLite history, the native interface, and evidence-based file investigation. Incident detection (Phase 6, the first MVP) is next. Follow the [roadmap](ROADMAP.md).
+> ⚠️ **Early development.** FileGuard is not a usable app yet. **MVP reached (Phase 6):** monitoring, persistent history, search by former names, evidence-based investigation, and explainable alerts for unusual changes. A small closed beta is next — see the [beta tester guide](docs/BETA_TESTING.md) and the [MVP review](docs/MVP_REVIEW.md). Follow the [roadmap](ROADMAP.md).
 
 ## 📸 Screenshots
 <p align="center">
@@ -27,6 +27,7 @@ FileGuard watches **only the folders you choose**. It records what changes in th
   <img src="docs/screenshots/dashboard-light.jpg" width="49%" alt="Dashboard (light)"/>
   <img src="docs/screenshots/search-dark.jpg" width="49%" alt="Find a file by a former name"/>
   <img src="docs/screenshots/file-details-dark.jpg" width="49%" alt="File history inspector"/>
+  <img src="docs/screenshots/incidents-dark.jpg" width="98%" alt="Incident review"/>
 </p>
 <p align="center"><sub>Shown in demo mode: every item is simulated and labelled <b>DEMO</b>.</sub></p>
 
@@ -85,7 +86,7 @@ Requires macOS 15+ and Swift 6 (Xcode **or** just the Command Line Tools: `xcode
 
 ```bash
 git clone https://github.com/sanjay7978/FileGuard.git && cd FileGuard
-scripts/test.sh            # 160 unit, integration and benchmark tests (Swift Testing)
+scripts/test.sh            # 187 unit, integration and benchmark tests (Swift Testing)
 scripts/run.sh --demo      # build a sandboxed FileGuard.app and launch it with simulated data
 ```
 
@@ -120,8 +121,8 @@ More detail is in [poc/README.md](poc/README.md).
 | 3 | Persistent history (SQLite) | ✅ Done |
 | 4 | Native UI | ✅ Done |
 | 5 | File investigation | ✅ Done |
-| 6 | Anomaly detection (**first MVP**) | 🔜 Next |
-| 7 | Safe recovery and optional versioning | ⏳ |
+| 6 | Anomaly detection (**first MVP**) | ✅ Done |
+| 7 | Safe recovery and optional versioning | 🔜 Next |
 | 8 | Developer sessions and cloud diagnostics | ⏳ |
 | 9 | Security, reliability and performance | ⏳ |
 | 10 | Beta and public release | ⏳ |

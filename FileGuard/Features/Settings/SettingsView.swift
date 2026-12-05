@@ -5,11 +5,12 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
+            AlertSettings().tabItem { Label("Alerts", systemImage: "exclamationmark.shield") }
             HistorySettings().tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
             PrivacySettings().tabItem { Label("Privacy", systemImage: "hand.raised") }
             AdvancedSettings().tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
         }
-        .frame(width: 520)
+        .frame(width: 560, height: 620)
     }
 }
 
@@ -33,7 +34,6 @@ private struct GeneralSettings: View {
             }
             Section {
                 LabeledContent("Open at login") { ComingLaterBadge(phase: 9) }
-                LabeledContent("Notifications") { ComingLaterBadge(phase: 6) }
             } header: {
                 Text("Coming later")
             } footer: {

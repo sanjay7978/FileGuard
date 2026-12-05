@@ -33,7 +33,7 @@ let package = Package(
         // Tests that touch the real filesystem — always inside disposable temp folders.
         .testTarget(
             name: "FileGuardIntegrationTests",
-            dependencies: ["FileGuardCore"],
+            dependencies: ["FileGuardCore", "FileGuard"],
             path: "FileGuardIntegrationTests"
         ),
     ]

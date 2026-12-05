@@ -49,7 +49,43 @@ public struct Migrator: Sendable {
 }
 
 public enum Schema {
-    public static let migrations: [Migration] = [v1]
+    /// v2 — Phase 6 incidents. The v1 `incidents` table was created as a placeholder and never written by any
+    /// release (verified: no code path inserted into it), so it is replaced rather than altered.
+    static let v2 = Migration(version: 2, name: "incidents", sql: """
+    DROP TABLE incidents;
+    CREATE TABLE incidents(
+        id TEXT PRIMARY KEY,
+        folder_id TEXT NOT NULL,
+        rule TEXT NOT NULL,
+        severity INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('open','reviewed','dismissed')),
+        opened_at REAL NOT NULL,
+        updated_at REAL NOT NULL,
+        closed_at REAL,
+        title TEXT NOT NULL,
+        explanation TEXT NOT NULL,
+        affected_count INTEGER NOT NULL DEFAULT 0,
+        sample_paths TEXT,                      -- JSON array
+        kind_counts TEXT,                       -- JSON object
+        first_event_at REAL,
+        last_event_at REAL,
+        recommendations TEXT,                   -- JSON array
+        review_note TEXT,
+        threshold TEXT NOT NULL DEFAULT '',
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        notified_at REAL
+    );
+    CREATE INDEX incidents_status_opened ON incidents(status, opened_at);
+    CREATE INDEX incidents_folder_rule ON incidents(folder_id, rule, opened_at);
+    -- Every event that is evidence for an incident (not only the sample).
+    CREATE TABLE incident_events(
+        incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+        event_uuid TEXT NOT NULL,
+        PRIMARY KEY(incident_id, event_uuid)
+    ) WITHOUT ROWID;
+    """)
+
+    public static let migrations: [Migration] = [v1, v2]
 
     /// v1 — Phase 3 initial schema. Times are REAL seconds since 1970 (UTC). Paths are relative to the
     /// monitored folder. Nullable columns mean "genuinely unknown" (never invented).

@@ -39,7 +39,28 @@ public enum DemoData {
         add(.movedIntoScope, "Documents/Scans/receipt.pdf", conf: .inferredLow, hoursAgo: 5)
         add(.metadataChanged, "Documents/notes.md", hoursAgo: 2)
         add(.created, "Documents/notes.md", hoursAgo: 6)
-        try await db.append(events.sorted { $0.observedAt < $1.observedAt })
+        // The demo incident's evidence: 60 removals within 22 seconds (58 moved out, 2 unlinked).
+        let burstStart = now.addingTimeInterval(-4 * 3600)
+        var removals: [FileEvent] = []
+        for i in 0..<60 {
+            inode += 1
+            removals.append(FileEvent(folderID: folder.id, kind: .removed, confidence: .observed,
+                                      path: "Photos/Old/IMG_\(String(format: "%04d", i)).heic", itemKind: .file,
+                                      identity: FileIdentity(device: 1, inode: inode),
+                                      observedAt: burstStart.addingTimeInterval(Double(i) * 22.0 / 59.0),
+                                      notes: ["Demo data — not real activity"], origin: .demo,
+                                      rawFlags: (i < 58 ? FSEventFlags.renamed : FSEventFlags.removed).rawValue, size: 2_400_000))
+        }
+        try await db.append((events + removals).sorted { $0.observedAt < $1.observedAt })
+        // A labelled demo incident so the Incidents screen can be previewed.
+        try await db.upsertIncident(Incident(
+            folderID: folder.id, rule: .bulkRemoval, severity: .medium, openedAt: now.addingTimeInterval(-4 * 3600),
+            title: "Demo data — 60 files removed from Demo Folder",
+            explanation: "Demo data — not real activity. 60 files left “Demo Folder” within 22 seconds. Of these, 58 moved out of the folder (often to the Trash), 2 unlinked (for example deleted by a command or an app). Removed here means they are no longer in the folder — not that the data is permanently gone. Threshold: 50 files within 30 seconds.",
+            affectedCount: 60, samplePaths: removals.map(\.path),
+            kindCounts: ["removed": 60], firstEventAt: burstStart, lastEventAt: burstStart.addingTimeInterval(22),
+            recommendations: IncidentDetector.recommendations(for: .bulkRemoval), thresholdDescription: "50 files within 30 seconds",
+            isDemo: true), evidence: removals.map(\.id))
         try await db.upsertGap(MonitoringGap(folderID: folder.id, reason: .eventsDropped, detectedAt: now.addingTimeInterval(-9 * 3600),
                                              detail: "Demo data — macOS reported lost events during a burst; the folder was rescanned.",
                                              reconciledChanges: 3))

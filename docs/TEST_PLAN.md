@@ -58,7 +58,25 @@
 - **Interface (+2):** investigation model verification on disk; combined search criteria.
 - Benchmarks re-run under heavy unrelated system load (load average ≈9, ffmpeg ≈360% CPU): all queries still sub-second (search by former name 10–11 ms). The Phase 3 numbers on an idle machine remain the reference.
 
-## Unit tests (Phase 6+, deterministic)
+## Phase 6 (executed)
+`scripts/test.sh` → **187 tests in 30 suites, all passing; 3 consecutive runs.**
+- **Normal workloads stay quiet (7):** developer editing session; 800-photo import; small cleanup, git checkout and note renames below thresholds; removals spread out; excluded locations (node_modules, .git); demo events; disabled rule.
+- **Unusual workloads (10):**
+  - the spec example (50 in 30 s → one incident with 50 evidence events and an explained threshold); 49 → none
+  - 2,000 removals → one grouped high incident, escalation, 2,000 evidence events
+  - separate bursts → separate incidents
+  - mass modification explained without accusations (forbidden words checked)
+  - mixed rules
+  - an important location alerts on a single removal
+  - custom thresholds
+  - unusual activity needs a baseline, history and a minimum
+  - lost access / disappeared folder, with no duplicate notes
+- **NotificationPolicy (3):** once, then cooldown, then again; escalation once; demo, disabled and hourly cap.
+- **IncidentService (4):** a burst across many batches gives one stored incident and ≤2 alerts; review, dismiss, reopen and ignore-location persist and suppress repeats; settings persist; Clear History removes incidents; common-location suggestion.
+- **Integration (3):** schema v1→v2 migration preserves history; real FSEvents normal vs 120-file deletion (one incident, one alert, 120 evidence events); **MVP smoke test** (full user journey through AppModel, including restart).
+- **Manual:** Incidents screen in demo (list, explanation, evidence, next steps, actions); demo evidence consistency fixed.
+
+## Unit tests (Phase 7+, deterministic)
 - Normalizer: synthetic raw batches + fake stat results → expected normalized events (port S01–S28 as table-driven tests that don't depend on timing).
 - Identity matching: hard links, ambiguous candidates, inode reuse, case-only rename, NFC/NFD.
 - Checkpoint validation: UUID mismatch, IDs wrapped, `RootChanged`.

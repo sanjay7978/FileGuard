@@ -4,8 +4,8 @@ import Observation
 
 /// Sidebar destinations. Unimplemented ones are listed separately and clearly labelled.
 enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
-    case dashboard, activity, search, folders
-    case incidents, recovery, developer
+    case dashboard, activity, search, folders, incidents
+    case recovery, developer
 
     var id: String { rawValue }
 
@@ -36,15 +36,14 @@ enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
     /// The roadmap phase that delivers a not-yet-available screen.
     var plannedPhase: Int? {
         switch self {
-        case .incidents: 6
         case .recovery: 7
         case .developer: 8
         default: nil
         }
     }
 
-    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders]
-    static let comingLater: [SidebarItem] = [.incidents, .recovery, .developer]
+    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders, .incidents]
+    static let comingLater: [SidebarItem] = [.recovery, .developer]
 }
 
 /// UI-facing state for the whole app. Lives on the main actor; queries run in the database actor.
@@ -73,6 +72,14 @@ final class AppModel {
     var showOnboarding = false
     /// Text pushed into Find a File from elsewhere (menu bar, keyboard shortcut).
     var pendingSearchText: String?
+    /// Activity filter pushed from an incident ("Show in Activity").
+    var pendingActivityFocus: (folderID: MonitoredFolder.ID, from: Date, to: Date)?
+
+    // Incidents
+    private(set) var incidents: [Incident] = []
+    var selectedIncidentID: UUID?
+    private(set) var detectionSettings = DetectionSettings.default
+    var openIncidentCount: Int { incidents.filter { $0.status == .open }.count }
 
     static let recentLimit = 50
     static let gapLimit = 100
@@ -111,6 +118,10 @@ final class AppModel {
         subscriptions.append(Task { [weak self] in for await batch in eventStream { self?.record(batch) } })
         subscriptions.append(Task { [weak self] in for await g in gapStream { self?.record(g) } })
         subscriptions.append(Task { [weak self] in for await f in folderStream { self?.folders = f } })
+        let incidentStream = environment.incidents.updates()
+        subscriptions.append(Task { [weak self] in for await u in incidentStream { self?.record(u) } })
+        await environment.incidents.loadSettings()
+        detectionSettings = await environment.incidents.settings
         if environment.seedDemoHistory { try? await DemoData.seed(database) }
         await loadPersistedHistory()
         await m.start()
@@ -156,6 +167,7 @@ final class AppModel {
             recentEvents = try await environment.history.recentEvents(limit: Self.recentLimit, offset: 0)
             totalEventCount = try await environment.history.count()
             gaps = try await database.recentGaps(limit: Self.gapLimit)
+            incidents = await environment.incidents.incidents()
             dataVersion += 1
         } catch {
             lastError = .storageFailure(underlying: String(describing: error))
@@ -185,6 +197,7 @@ final class AppModel {
             recentEvents = []
             totalEventCount = 0
             gaps = []
+            incidents = []
             inspectedRecordID = nil
             dataVersion += 1
             Log.app.notice("History cleared by user")
@@ -224,6 +237,45 @@ final class AppModel {
         if recentEvents.count > Self.recentLimit { recentEvents.removeLast(recentEvents.count - Self.recentLimit) }
         totalEventCount += batch.count
         dataVersion += 1
+    }
+
+    // MARK: Incidents
+
+    func markReviewed(_ id: UUID, note: String?) async { await environment.incidents.markReviewed(id, note: note) }
+
+    func dismiss(_ id: UUID, note: String?, ignoreLocation: String?) async {
+        await environment.incidents.dismiss(id, note: note, ignoreLocation: ignoreLocation)
+        detectionSettings = await environment.incidents.settings
+    }
+
+    func reopen(_ id: UUID) async { await environment.incidents.reopen(id) }
+
+    func updateDetectionSettings(_ s: DetectionSettings) async {
+        do {
+            try await environment.incidents.updateSettings(s)
+            detectionSettings = s
+        } catch {
+            lastError = .storageFailure(underlying: String(describing: error))
+        }
+    }
+
+    func showIncident(_ id: UUID) {
+        selection = .incidents
+        selectedIncidentID = id
+    }
+
+    func showInActivity(_ i: Incident) {
+        pendingActivityFocus = (i.folderID, (i.firstEventAt ?? i.openedAt).addingTimeInterval(-60), (i.lastEventAt ?? i.updatedAt).addingTimeInterval(60))
+        selection = .activity
+    }
+
+    private func record(_ u: IncidentUpdate) {
+        let i = u.incident
+        if let idx = incidents.firstIndex(where: { $0.id == i.id }) {
+            incidents[idx] = i
+        } else {
+            incidents.insert(i, at: 0)
+        }
     }
 
     private func record(_ gap: MonitoringGap) {

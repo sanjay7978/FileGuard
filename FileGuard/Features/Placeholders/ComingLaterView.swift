@@ -23,8 +23,6 @@ struct ComingLaterView: View {
 
     private var summary: String {
         switch item {
-        case .incidents:
-            "FileGuard will flag unusual activity — such as many files disappearing in a short time — and explain the evidence behind each alert. It will never block apps or change files."
         case .recovery:
             "FileGuard will help you find a recoverable copy — an existing file elsewhere, the Trash or a backup you choose — and restore it safely without overwriting anything."
         case .developer:
@@ -35,7 +33,6 @@ struct ComingLaterView: View {
 
     private var noun: String {
         switch item {
-        case .incidents: "incidents"
         case .recovery: "recovery options"
         default: "sessions"
         }

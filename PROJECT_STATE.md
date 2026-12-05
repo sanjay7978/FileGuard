@@ -3,31 +3,36 @@
 _Last updated: 2026-12-05_
 
 ## Current phase
-**Phase 5 — File investigation engine: COMPLETE, awaiting the user's review and explicit approval.**
-Do NOT start Phase 6 until the user approves. Phases 0–5 are pushed (Phase 5 on 2026-12-06).
+**Phase 6 — Smart protection and anomaly detection (first MVP): COMPLETE, awaiting the user's review and explicit approval.**
+Do NOT start Phase 7 until the user approves. Phases 0–6 are pushed (Phase 6 on 2026-12-06).
 
-### Phase 5 summary
-- `InvestigationEngine` (Core/Investigation) → `Investigation`:
-  - steps from the file's own events plus folder renames/moves that carried it (cited by event); path history
-  - `LocationVerdict` verified by path **and** identity (or found elsewhere via the snapshot)
-  - findings: history start, origin/fate unknown, gaps, uncertain steps, atomic saves, copies, hard links, reused identifier, retention-lost history, location checks
-  - related candidates, never merged: continued in / came from another monitored folder, possible cross-volume match (name + size), probably the same file returning, reused identifier, hard link, same name, temporary save file
-  - evidence-only summary
-- Search: known path (current or former), extension, time window, in addition to current/former name, folder and include-removed.
-- UI: the inspector is now an investigation (verdict card with verified-only Show in Finder, summary, things to know, where it has been, what happened with expandable evidence, possibly related → click to investigate, details). Find a File has path, extension and "seen" filters. Activity context menu: "Investigate File".
-- Docs: ADR-0012, ARCHITECTURE (Phase 5 section), MONITORING_ACCURACY (investigation limits), TEST_PLAN, AGENTS rule, README, CHANGELOG, ROADMAP.
+### Phase 6 summary
+- Core/Incidents:
+  - `IncidentDetector`: sliding windows over distinct files, grouping (2 min), severity, evidence-only wording
+  - rules: bulk removal 50/30 s, bulk modification 200/60 s, mass rename 50/60 s, important locations 1/5 min, unusual activity vs a 7-day baseline (≥10× and ≥300 events, ≥24 h history), lost access / disappeared folder (from gaps)
+  - `IncidentService`: persist with `incident_events`, policy, review/dismiss/reopen, ignore-location exclusions, baselines
+  - `NotificationPolicy`: open once, escalate once, 10-min cooldown per folder+rule, 6/hour cap
+  - `DetectionSettings`: stored in the DB
+- Schema v2: replaces the never-written v1 `incidents` placeholder; adds `incident_events`. Clear History and retention include incidents.
+- App:
+  - Incidents screen (status filter, explanation, evidence list → investigate, next steps, Reviewed / Dismiss… / Reopen / Show in Activity)
+  - sidebar badge; dashboard Incidents card and tile; menu-bar indicator and shield icon
+  - Settings › Alerts (all thresholds, cooldown, cap, important locations, exclusions, permission)
+  - `UserNotificationNotifier` (permission requested only when needed); tapping an alert opens the incident
+- MVP integration review: docs/MVP_REVIEW.md (verdict: ready for a small closed beta from source; public release blocked by signing/notarization, license, Xcode UI/a11y testing, real user validation, Phase 9 hardening).
+- Beta tester guide: docs/BETA_TESTING.md.
 
-### Issues found and fixed during Phase 5
-- An atomic save's temp file shares the new content's identity and was misread as a hard link; merged temp files are now classified first.
-- A file leaving and later returning by a move was labelled "reused identifier"; it is now "probably the same file returning" (low confidence, kept separate).
-- `record_paths` is WITHOUT ROWID (no `rowid` tie-break); ordering uses (first_seen_at, path).
+### Issues found and fixed during Phase 6
+- Demo incident evidence contradicted its description (creations vs removals) — demo seed fixed.
+- MVP smoke test raced the async status stream — test now waits.
+- "Mark as Reviewed" truncated in narrow layouts — shortened to "Reviewed" (help text explains).
 
-### Known limitations (Phase 5)
-- Candidate windows are fixed (120 s for cross-folder and cross-volume matches; ±2 s to find a folder event).
-- A file removed together with its folder has no event of its own, so its verdict is "how it disappeared is unknown" (the folder's own investigation shows the removal).
-- Path-history ordering ties (same timestamp) are broken by path text.
-- Visual check of the new inspector is still pending: the app window couldn't be captured while the user's Space was a full-screen app.
-- Benchmarks re-run under heavy unrelated load (ffmpeg ≈360% CPU) were 3–5× slower but still far inside targets; the Phase 3 idle-machine numbers remain the reference.
+### Known limitations (Phase 6)
+- Thresholds are first guesses; beta feedback should tune them.
+- Unusual-activity baselines refresh every 15 min and need ≥24 h of history.
+- Incidents opened from rescans after a gap may bunch changes in time.
+- The notification banner itself was not visually verified (macOS permission UI); delivery is unit-tested via `RecordingNotifier` and the policy.
+- Still not tested: external/network/iCloud volumes, sleep/wake.
 
 ## Completed
 - **Phase 0:** research, feasibility, PoC, ADRs 0001–0005.
@@ -69,12 +74,13 @@ Do NOT start Phase 6 until the user approves. Phases 0–5 are pushed (Phase 5 o
 - License choice (before any release).
 
 ## Next exact step (after approval)
-Phase 6 — Smart protection and anomaly detection (rule-based incidents: bulk removals/renames/modifications, sliding windows, thresholds, notifications with cooldowns, dismissal, explained evidence) — the first usable MVP.
+Run a small closed beta (docs/BETA_TESTING.md), and/or Phase 7 — Safe recovery and optional versioning.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.
 
 ## Last verified build/test results (MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+- **Phase 6 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **187 tests in 30 suites passed, 3 consecutive runs**; `--self-test` pass.
 - **Phase 5 (2026-12-06):** `swift build` 0 warnings; `scripts/test.sh` **160 tests in 24 suites passed**.
 - **Phase 4:** clean release build **0 warnings**; `scripts/test.sh` **138 tests in 22 suites passed, 3 consecutive runs**; `--self-test` pass; real app checked in demo mode, dark and light (screenshots in docs/screenshots).
 - `swift build -c release` (clean): **0 warnings, 0 errors**.

@@ -41,7 +41,8 @@ struct MainWindow: View {
         case .activity: ActivityView()
         case .search: SearchView()
         case .folders: FoldersView()
-        case .incidents, .recovery, .developer: ComingLaterView(item: model.selection!)
+        case .incidents: IncidentsView()
+        case .recovery, .developer: ComingLaterView(item: model.selection!)
         }
     }
 }
@@ -78,6 +79,7 @@ private struct Sidebar: View {
     private func badge(for item: SidebarItem) -> Int {
         switch item {
         case .folders: model.unavailableFolders.count
+        case .incidents: model.openIncidentCount
         default: 0
         }
     }

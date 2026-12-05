@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import FileGuardCore
 import SwiftUI
 
@@ -30,7 +31,7 @@ struct FileGuardApp: App {
         do {
             let config = try AppConfiguration.standard()
             try config.prepareDataDirectory()
-            return AppModel(environment: .make(configuration: config))
+            return AppModel(environment: .make(configuration: config, notifier: UserNotificationNotifier()))
         } catch {
             let fgError = error as? FileGuardError ?? .applicationSupportUnavailable(underlying: String(describing: error))
             Log.app.error("Startup configuration failed: \(String(describing: fgError), privacy: .public)")
@@ -54,8 +55,8 @@ struct FileGuardApp: App {
             MenuBarContent()
                 .environment(model)
         } label: {
-            Image(systemName: model.status.symbolName)
-                .accessibilityLabel("FileGuard: \(model.status.title)")
+            Image(systemName: model.openIncidentCount > 0 ? "exclamationmark.shield.fill" : model.status.symbolName)
+                .accessibilityLabel("FileGuard: \(model.status.title)\(model.openIncidentCount > 0 ? ", \(model.openIncidentCount) incidents to review" : "")")
         }
         .menuBarExtraStyle(.menu)
 
@@ -102,11 +103,26 @@ enum WindowID {
 }
 
 /// AppKit lifecycle hooks SwiftUI doesn't cover.
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     @MainActor static var model: AppModel?
+
+    /// Tapping an alert opens the incident.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let s = response.notification.request.content.userInfo["incidentID"] as? String, let id = UUID(uuidString: s) else { return }
+        await MainActor.run {
+            AppDelegate.model?.showIncident(id)
+            NSApp.activate()
+        }
+    }
+
+    /// Show alerts even while FileGuard is in front.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .list]
+    }
 
     /// Developer option `--appearance light|dark` (screenshots, contrast checks). Default: follow the system.
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !ProcessInfo.processInfo.arguments.contains("--self-test") { UNUserNotificationCenter.current().delegate = self }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "--appearance"), i + 1 < args.count {
             NSApp.appearance = args[i + 1] == "dark" ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)

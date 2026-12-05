@@ -99,6 +99,16 @@ struct ActivityView: View {
             guard !Task.isCancelled else { return }
             await model.reload(app.database)
         }
+        .onAppear {
+            if let f = app.pendingActivityFocus {
+                model.resetFilters()
+                model.folderID = f.folderID
+                model.dateRange = .custom
+                model.customFrom = f.from
+                model.customTo = f.to
+                app.pendingActivityFocus = nil
+            }
+        }
         .onChange(of: selection) { _, id in
             if let e = model.events.first(where: { $0.id == id }) { Task { await app.inspect(e) } }
         }

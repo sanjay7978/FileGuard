@@ -81,3 +81,10 @@ Formal benchmarks (100k-item trees, 10-minute idle, search latency) are Phase 9.
 | Did it move to another disk, or was it copied? | Only "possible match" (same name and size, nearby in time) | Never confirmed; identity differs across volumes |
 | Is this the same file as one with the same name? | No — names never identify files | Different identities are always kept apart |
 | Was the identifier reused? | Flagged; a file that returns by a move is "probably the same" (low confidence) | Cannot be proven either way |
+
+## Incidents (Phase 6)
+- Incidents describe **what** changed (counts, span, how files left), never **who** did it.
+- "Removed" counts include moves to the Trash and moves out of the folder; the explanation separates moved-out, unlinked and unknown.
+- Thresholds count distinct files per sliding window, using FileGuard's observation times. Changes caught only by a rescan after a gap may arrive bunched together.
+- Unusual activity compares against the folder's own recent average. It is inactive until about 24 h of history exists.
+- Detection exclusions stop alerts only; the changes are still recorded.

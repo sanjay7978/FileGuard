@@ -23,6 +23,7 @@ public actor MonitoringEngine: FileMonitoringService {
     private let options: Options
     private let clock: @Sendable () -> Date
     private let retentionPolicy: @Sendable () -> RetentionPolicy
+    private let incidents: IncidentService?
 
     private var folders: [MonitoredFolder] = []
     private var paused = false
@@ -47,7 +48,8 @@ public actor MonitoringEngine: FileMonitoringService {
                 clock: @escaping @Sendable () -> Date = Date.init,
                 retentionPolicy: @escaping @Sendable () -> RetentionPolicy = {
                     RetentionPolicy(maxAgeDays: SettingsStore.defaultRetentionDays, maxDatabaseBytes: SettingsStore.defaultMaxDatabaseBytes)
-                }) {
+                }, incidents: IncidentService? = nil) {
+        self.incidents = incidents
         self.configuration = configuration
         self.database = database
         self.access = access
@@ -86,6 +88,7 @@ public actor MonitoringEngine: FileMonitoringService {
         }
         for f in folders { statuses[f.id] = FolderStatus(folder: f, state: .starting) }
         publishFolders()
+        await syncIncidentFolderNames()
         for f in folders { await launch(f) }
         recomputeStatus()
         scheduleMaintenance()
@@ -144,6 +147,7 @@ public actor MonitoringEngine: FileMonitoringService {
         folders.append(folder)
         statuses[folder.id] = FolderStatus(folder: folder, state: .starting)
         publishFolders()
+        await syncIncidentFolderNames()
         Log.monitoring.notice("Folder added (\(self.folders.count, privacy: .public) total)")
         if started { await launch(folder, alreadyAccessible: url) }
         recomputeStatus()
@@ -280,6 +284,7 @@ public actor MonitoringEngine: FileMonitoringService {
             }
             statuses[id]?.lastEventAt = clock()
             eventBroadcast.send(events)                 // …then notify
+            await incidents?.process(events)            // rule evaluation on stored events
         case .gaps(let gaps):
             await receiveGaps(gaps)
         case .state(let s, let tracked):
@@ -292,6 +297,7 @@ public actor MonitoringEngine: FileMonitoringService {
             remember(g)
             try? await database.upsertGap(g)
             gapBroadcast.send(g)
+            await incidents?.process(gap: g)
             Log.monitoring.notice("Monitoring gap: \(g.reason.rawValue, privacy: .public)")
         }
     }
@@ -318,6 +324,10 @@ public actor MonitoringEngine: FileMonitoringService {
     }
 
     private func publishFolders() { folderBroadcast.send(folderStatuses()) }
+
+    private func syncIncidentFolderNames() async {
+        await incidents?.setFolderNames(Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0.displayName) }))
+    }
 
     private func recomputeStatus() {
         guard started else { return }

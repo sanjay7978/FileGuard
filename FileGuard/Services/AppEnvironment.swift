@@ -13,13 +13,16 @@ public struct AppEnvironment: Sendable {
     public let database: FileGuardDatabase
     /// Demo mode: seed `database` with demo history at start.
     public let seedDemoHistory: Bool
+    /// IncidentDetectionEngine (rule-based alerts).
+    public let incidents: IncidentService
     /// A problem found while composing the environment (e.g. database recovered or unavailable).
     public let startupIssue: FileGuardError?
 
     public init(configuration: AppConfiguration, monitoring: any FileMonitoringService, history: any HistoryStore,
                 settings: SettingsStore, folderAccess: FolderAccessManager, database: FileGuardDatabase,
-                startupIssue: FileGuardError? = nil, seedDemoHistory: Bool = false) {
+                startupIssue: FileGuardError? = nil, seedDemoHistory: Bool = false, incidents: IncidentService? = nil) {
         self.database = database
+        self.incidents = incidents ?? IncidentService(database: database, notifier: RecordingNotifier())
         self.seedDemoHistory = seedDemoHistory
         self.startupIssue = startupIssue
         self.configuration = configuration
@@ -36,7 +39,8 @@ public struct AppEnvironment: Sendable {
     /// cannot be opened at all, an in-memory database is used and `startupIssue` warns that nothing persists.
     public static func live(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),
                             folderAccess: FolderAccessManager = FolderAccessManager(),
-                            options: MonitoringEngine.Options = MonitoringEngine.Options()) -> AppEnvironment {
+                            options: MonitoringEngine.Options = MonitoringEngine.Options(),
+                            notifier: any IncidentNotifier = RecordingNotifier()) -> AppEnvironment {
         var issue: FileGuardError?
         let database: FileGuardDatabase
         do {
@@ -47,10 +51,12 @@ public struct AppEnvironment: Sendable {
             issue = .storageFailure(underlying: String(describing: error))
             database = try! FileGuardDatabase.inMemory()   // schema is static: only fails on programmer error
         }
+        let incidents = IncidentService(database: database, notifier: notifier)
         let engine = MonitoringEngine(configuration: configuration, database: database, access: folderAccess,
-                                      options: options, retentionPolicy: { settings.retentionPolicy })
+                                      options: options, retentionPolicy: { settings.retentionPolicy }, incidents: incidents)
         return AppEnvironment(configuration: configuration, monitoring: engine, history: database,
-                              settings: settings, folderAccess: folderAccess, database: database, startupIssue: issue)
+                              settings: settings, folderAccess: folderAccess, database: database, startupIssue: issue,
+                              incidents: incidents)
     }
 
     /// Demo services: scripted, clearly labelled mock data in an in-memory database (never written to disk).
@@ -62,8 +68,9 @@ public struct AppEnvironment: Sendable {
                               database: database, seedDemoHistory: seedHistory)
     }
 
-    public static func make(configuration: AppConfiguration, settings: SettingsStore = SettingsStore()) -> AppEnvironment {
+    public static func make(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),
+                            notifier: any IncidentNotifier = RecordingNotifier()) -> AppEnvironment {
         configuration.demoMode ? demo(configuration: configuration, settings: settings)
-                               : live(configuration: configuration, settings: settings)
+                               : live(configuration: configuration, settings: settings, notifier: notifier)
     }
 }

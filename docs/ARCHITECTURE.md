@@ -73,6 +73,7 @@ Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk A
 | EventNormalizationEngine + FileIdentityEngine | `EventNormalizer` (pure value type; identity correlation, pending removals, gaps), `RawFSEvent`/`FSEventFlags` | Phase 2 |
 | Checkpoints | `FolderCheckpoint`, `CheckpointUpdate` (full/delta), `CheckpointPersistence` (implemented by `FileGuardDatabase`) | ADR-0007, ADR-0010 |
 | DatabaseLayer | `FileGuardDatabase` actor (SQLite: events, records, search, checkpoints, gaps, folders, retention, integrity), `SQLiteConnection` wrapper, `Migrator`/`Schema`; `HistoryStore` protocol (+ `InMemoryHistoryStore` for demo/tests) | Phase 3, ADR-0009/0010, docs/DATABASE.md |
+| IncidentDetectionEngine + NotificationManager | `IncidentDetector` (sliding windows, grouping, severity, wording), `IncidentService` (persist, policy, review), `NotificationPolicy`, `IncidentNotifier` (`UserNotificationNotifier` in app), `DetectionSettings` | Phase 6, ADR-0013 |
 | InvestigationEngine | `InvestigationEngine` → `Investigation` (steps with evidence, path history, verified location verdict, findings, related candidates, summary); `InvestigationQueries` | Phase 5, ADR-0012 |
 | HistoryEngine + SearchEngine (backend) | `searchFiles` (current + former names, FTS5 trigram), `events(matching:)`, `history(ofRecord:)`, `paths(ofRecord:)` | Phase 3; UI in Phase 4/5 |
 | PermissionManager | `FolderAccessManager` (security-scoped bookmarks) | Entitlements added in Phase 2 |
@@ -144,3 +145,13 @@ records(withIdentity) / recordsMerged / records(sharingNames) / time-window cand
 gaps(overlapping lifetime) + event patterns ─► Findings  ─► evidence-only summary
 ```
 Search: current/former name (FTS5 trigram), known path (any former path), extension, time window, folder, include removed.
+
+## Phase 6 incidents (as built)
+```
+FolderMonitor → MonitoringEngine ─ append (persist) ─► IncidentService.process(events)
+                                └─ gaps ─────────────► IncidentService.process(gap:)
+IncidentService: IncidentDetector (windows → open/grow incidents) → upsertIncident + incident_events
+              → NotificationPolicy (open once, escalate once, cooldown, hourly cap) → IncidentNotifier
+              → Broadcast<IncidentUpdate> → AppModel → Incidents screen / dashboard / menu bar
+User: Reviewed · Dismiss (+ ignore location → detection-only exclusion) · Reopen. No automatic actions.
+```

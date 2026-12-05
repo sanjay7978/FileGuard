@@ -29,7 +29,7 @@ struct DatabaseTests {
         #expect(await db.schemaVersion == Schema.migrations.count)
         for t in ["monitored_folders", "file_records", "file_events", "monitoring_checkpoints", "monitoring_gaps",
                   "incidents", "recovery_records", "developer_sessions", "settings", "record_paths", "name_index",
-                  "snapshot_entries", "schema_migrations"] {
+                  "snapshot_entries", "schema_migrations", "incident_events"] {
             #expect(try await db._scalar("SELECT count(*) FROM sqlite_master WHERE name = ?", [t]) == 1, "missing table \(t)")
         }
         #expect(try await db.integrityProblems().isEmpty)

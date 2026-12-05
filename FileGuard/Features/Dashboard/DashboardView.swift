@@ -70,6 +70,9 @@ struct DashboardView: View {
                      systemImage: "waveform.path.ecg", tint: .blue, footnote: "Last \(model.range.rawValue.lowercased())")
             StatTile(title: "Removed from folders", value: model.summary.map { "\($0.removalsInWindow)" } ?? "—",
                      systemImage: "minus.circle", tint: .orange, footnote: "Not necessarily deleted")
+            StatTile(title: "Open incidents", value: "\(app.openIncidentCount)",
+                     systemImage: "exclamationmark.shield", tint: app.openIncidentCount == 0 ? .green : .orange,
+                     footnote: app.openIncidentCount == 0 ? "Nothing needs review" : "Needs your review")
             StatTile(title: "Open gaps", value: "\(app.openGaps.count)",
                      systemImage: "exclamationmark.triangle", tint: app.openGaps.isEmpty ? .green : .orange,
                      footnote: app.openGaps.isEmpty ? "Coverage is complete" : "Coverage is reduced now")
@@ -228,12 +231,35 @@ struct EventRowCompact: View {
 }
 
 private struct IncidentsCard: View {
+    @Environment(AppModel.self) private var app
+
     var body: some View {
+        let open = app.incidents.filter { $0.status == .open }
         Card("Incidents", systemImage: "exclamationmark.shield") {
-            ComingLaterBadge(phase: 6)
+            Button("Review") { app.selection = .incidents }.buttonStyle(.link)
         } content: {
-            Text("Unusual-activity detection (for example, many files disappearing at once) is not available yet. No incidents are being evaluated.")
-                .font(.callout).foregroundStyle(.secondary)
+            if open.isEmpty {
+                Label("No open incidents", systemImage: "checkmark.shield").foregroundStyle(.green).font(.callout)
+                Text("Alerts open when many files are removed, changed or renamed at once, important locations change, activity is unusually high, or a folder becomes unavailable.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(open.prefix(3)) { i in
+                Button { app.showIncident(i.id) } label: {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: i.severity.symbol).foregroundStyle(i.severity.tint).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text(i.title).font(.callout.weight(.medium)).lineLimit(2)
+                                if i.isDemo { DemoBadge() }
+                            }
+                            Text(Fmt.ago(i.openedAt)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+            if open.count > 3 { Text("\(open.count - 3) more").font(.caption).foregroundStyle(.secondary) }
         }
     }
 }
