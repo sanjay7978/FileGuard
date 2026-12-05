@@ -1,0 +1,19 @@
+# ROADMAP.md
+
+Full tasks and acceptance criteria per phase: [docs/MASTER_SPEC.md](docs/MASTER_SPEC.md) §9. Each phase depends on the previous one and needs explicit user approval to begin.
+
+| # | Phase | Depends on | Status |
+|---|-------|-----------|--------|
+| 0 | Research & technical feasibility (+ FSEvents CLI PoC) | — | **Complete — awaiting user review/approval** |
+| 1 | Project foundation (Xcode app, menu bar, tests, scripts) | 0 | Not started |
+| 2 | File monitoring engine (FSEvents, snapshots, normalization, gaps) | 1 | Not started |
+| 3 | Persistent database & file history (GRDB/SQLite) | 2 | Not started |
+| 4 | Native user interface (10 screens + menu bar) | 3 | Not started |
+| 5 | File investigation engine (rename/move reconstruction) | 3, 4 | Not started |
+| 6 | Smart protection & anomaly detection — **first usable MVP** | 5 | Not started |
+| 7 | Safe recovery & optional versioning | 6 | Not started |
+| 8 | Developer sessions & cloud diagnostics | 6 | Not started |
+| 9 | Security, reliability & performance | 7, 8 | Not started |
+| 10 | Beta testing & public release | 9 | Not started |
+
+Update the Status column when a phase's acceptance criteria are met (or mark Partial / Blocked with reason).

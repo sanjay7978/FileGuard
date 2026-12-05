@@ -1,0 +1,58 @@
+# AGENTS.md — FileGuard instructions for coding agents
+
+FileGuard: privacy-first native macOS file activity monitor ("black box recorder for files").
+Full requirements: [docs/MASTER_SPEC.md](docs/MASTER_SPEC.md) (source of truth — read the relevant section, not the whole file, unless starting a new phase).
+
+## Session start (mandatory)
+1. Read this file and [PROJECT_STATE.md](PROJECT_STATE.md).
+2. Read only the MASTER_SPEC section for the current phase (§9 Phase N), plus §10–§12 when testing/reporting.
+3. Inspect relevant source files before changing anything.
+4. Never rely on chat history or agent memory alone; the repo is the record.
+
+## Phase gate
+- Work on ONE phase at a time. Current phase is in PROJECT_STATE.md.
+- Do not start the next phase without the user's explicit approval.
+- Do not start any work until the user says to begin.
+- Workflow per phase: spec §11 (14 steps). Completion report: spec §12.
+
+## Stack
+Swift + SwiftUI (AppKit where needed), FSEvents, SQLite via GRDB.swift (pending dependency review), Swift Concurrency, CryptoKit, UserNotifications, OSLog, XCTest/Swift Testing. Target macOS 15+, Apple Silicon (MacBook Air M3). No Electron, no web core, no external AI APIs, fully offline.
+
+## Architecture boundaries
+Logical modules (spec §6): FileMonitoringEngine, SnapshotEngine, EventNormalizationEngine, FileIdentityEngine, DatabaseLayer, HistoryEngine, SearchEngine, IncidentDetectionEngine, InvestigationEngine, RecoveryEngine, DeveloperSessionEngine, CloudDiagnostics, PermissionManager, NotificationManager, SettingsManager, DiagnosticsManager, NativeUserInterface.
+Start simple; split into packages/targets only with a clear testing/architecture benefit. Repo layout: spec §7. Document departures in docs/adr/.
+
+## Security & safety rules (never)
+- Monitor anything not explicitly authorized; touch Desktop/Documents/Downloads/real repos/personal data in tests.
+- Write inside monitored folders; modify or delete user files; overwrite on restore by default.
+- Disable SIP/Gatekeeper, bypass TCC, run `sudo`, install background services — without explicit approval.
+- Commit secrets, upload private data, push to a remote, reset unrelated changes.
+- Log private file paths unnecessarily; follow symlinks out of scope.
+- Claim guaranteed capture/recovery, label activity as malware without evidence, or attribute changes to a process/AI agent without verified evidence.
+- Always distinguish observed facts / inferred events (with confidence) / uncertainty / monitoring gaps.
+
+## Coding conventions
+- Swift API Design Guidelines; small types; value types for models; `actor` for shared mutable state.
+- No blocking work on the main thread; bounded queues + backpressure for event ingestion.
+- Nullable fields when data is genuinely unknown — never invent values.
+- Errors are typed and surfaced; no silent data loss.
+- Mock/demo data must be visibly marked.
+
+## Build & test commands
+_App: TBD in Phase 1 (requires full Xcode — not yet installed; only Command Line Tools)._
+- Phase 0 PoC build: `cd poc/fsevents-poc && swift build -c release`
+- Phase 0 PoC tests: `./.build/release/fgpoc scenarios --report ../results/scenario-results.md` (expects 27 pass, 1 info)
+- PoC manual watch: `./.build/release/fgpoc watch <disposable-folder> [--raw]`
+
+## Testing rules (spec §10)
+- Disposable temp dirs + synthetic files only.
+- Separate deterministic unit tests from async filesystem integration tests; bounded timeouts.
+- Never weaken assertions, hide failures, or claim unexecuted tests passed.
+
+## Definition of done
+Builds; relevant tests executed and passing (results recorded); security/correctness reviewed; PROJECT_STATE.md and affected docs updated; phase acceptance criteria (spec §9) met — otherwise mark partial/blocked.
+
+## Token budget for agents
+- Read files with offset/limit; grep before reading.
+- Delegate routine implementation/log-heavy runs to cheaper subagents where available.
+- Keep PROJECT_STATE.md current so new sessions don't need chat history.

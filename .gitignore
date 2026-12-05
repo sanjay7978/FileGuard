@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+# Swift / Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+# Local scratch / PoC output
+poc/**/results/raw/
+*.log
+# Secrets
+.env
+*.p12
+*.mobileprovision
