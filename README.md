@@ -141,6 +141,5 @@ No license has been chosen yet; one will be added before the first release. Unti
 
 ---
 
-<div align="center">
-Built as a BTech Information Security portfolio project · Made for macOS
+<div align="center"> · Made for macOS
 </div>
