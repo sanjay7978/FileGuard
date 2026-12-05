@@ -19,5 +19,5 @@ Phase 0 showed that FSEvents drops events in bursts, coalesces flags, and offers
 
 ## Consequences
 - Bursts of 10,000 operations are fully accounted for in about 2 s, including genuine drop recovery.
-- The interim checkpoint files (about 4.4 MB per 20k items) are rewritten whole. Phase 3 moves snapshot and checkpoint into SQLite with incremental writes.
+- Phase 2 checkpoint files (about 4.4 MB per 20k items) were rewritten whole. **Superseded in Phase 3:** snapshot and checkpoint live in SQLite with incremental (delta) writes (ADR-0010).
 - One stream per folder is simple. If many folders are monitored, a per-volume stream could cut overhead (revisit in Phase 9).

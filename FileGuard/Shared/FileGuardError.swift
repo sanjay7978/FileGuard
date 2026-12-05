@@ -13,6 +13,7 @@ public enum FileGuardError: Error, Sendable, Equatable, LocalizedError {
     case folderNotAllowed(displayName: String, reason: String)
     case folderAlreadyMonitored(displayName: String)
     case unsupportedInDemoMode
+    case databaseRecovered(backupName: String)
 
     public var errorDescription: String? {
         switch self {
@@ -36,6 +37,8 @@ public enum FileGuardError: Error, Sendable, Equatable, LocalizedError {
             "“\(name)” is already monitored, or overlaps a monitored folder."
         case .unsupportedInDemoMode:
             "This isn't available in demo mode."
+        case .databaseRecovered(let name):
+            "FileGuard's history file was damaged and has been replaced. The damaged copy was kept as “\(name)”."
         }
     }
 

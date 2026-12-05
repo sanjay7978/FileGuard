@@ -36,6 +36,8 @@ Start simple; split into packages/targets only with a clear testing/architecture
 - Concurrency rules: docs/ARCHITECTURE.md → "Concurrency conventions".
 - Paths: always `canonicalPath()` (realpath). Never `URL.resolvingSymlinksInPath()` for anything compared with FSEvents paths.
 - Monitoring claims must stay within docs/MONITORING_ACCURACY.md.
+- Database: bound parameters only (never interpolate values into SQL); schema changes = a NEW migration appended to `Schema.migrations` (never edit a shipped one) + a migration test; persist before notify; keep DB files 0600. See docs/DATABASE.md.
+- No third-party dependencies without an ADR (ADR-0009).
 - Swift API Design Guidelines; small types; value types for models; `actor` for shared mutable state.
 - No blocking work on the main thread; bounded queues + backpressure for event ingestion.
 - Nullable fields when data is genuinely unknown — never invent values.

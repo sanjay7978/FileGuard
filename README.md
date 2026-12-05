@@ -19,7 +19,7 @@
 
 FileGuard watches **only the folders you choose**. It records what changes in them and rebuilds the story of each file: created, renamed, moved, modified, removed. It warns you when something unusual happens, like 500 files disappearing in 30 seconds, and it is **honest about what it doesn't know**.
 
-> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–2 are complete: research, the native app foundation, and a tested FSEvents monitoring engine. Persistent history (Phase 3) and the full interface (Phase 4) come next. Follow the [roadmap](ROADMAP.md).
+> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–3 are complete: research, the native app foundation, a tested FSEvents monitoring engine, and a persistent SQLite history with search by current or former filename. The full interface (Phase 4) comes next. Follow the [roadmap](ROADMAP.md).
 
 ## ✨ Why FileGuard?
 
@@ -66,6 +66,7 @@ macOS **FSEvents** tells us *which paths* changed. It doesn't say *what* happene
 | Hard links, symlinks (never followed outside) | ✅ |
 | Burst: 10,000 deletes with **real** FSEvents drops | ✅ 10,000 / 10,000 recovered by rescan |
 | Changes made while not running | ✅ replayed from FSEvents history |
+| Search 100,000 events by a file's **former** name | ✅ ~3 ms (SQLite FTS5 trigram) |
 
 Read the full analysis in [docs/TECHNICAL_FEASIBILITY.md](docs/TECHNICAL_FEASIBILITY.md), including the things FSEvents **cannot** tell us.
 
@@ -75,7 +76,7 @@ Requires macOS 15+ and Swift 6 (Xcode **or** just the Command Line Tools: `xcode
 
 ```bash
 git clone https://github.com/sanjay7978/FileGuard.git && cd FileGuard
-scripts/test.sh            # 99 unit + real-FSEvents integration tests (Swift Testing)
+scripts/test.sh            # 126 unit, integration and benchmark tests (Swift Testing)
 scripts/run.sh --demo      # build a sandboxed FileGuard.app and launch it with simulated data
 ```
 
@@ -107,8 +108,8 @@ More detail is in [poc/README.md](poc/README.md).
 | 1 | App foundation (SwiftUI app, menu bar, tests) | ✅ Done |
 | 2 | Monitoring engine | ✅ Done |
 
-| 3 | Persistent history (SQLite) | 🔜 Next |
-| 4 | Native UI | ⏳ |
+| 3 | Persistent history (SQLite) | ✅ Done |
+| 4 | Native UI | 🔜 Next |
 | 5 | File investigation | ⏳ |
 | 6 | Anomaly detection (**first MVP**) | ⏳ |
 | 7 | Safe recovery and optional versioning | ⏳ |
@@ -128,7 +129,7 @@ Details and acceptance criteria are in [ROADMAP.md](ROADMAP.md).
 
 ## 🛠 Tech stack
 
-Swift 6 · SwiftUI + AppKit · FSEvents · SQLite (GRDB, pending review) · Swift Concurrency · CryptoKit · OSLog · Swift Testing
+Swift 6 · SwiftUI + AppKit · FSEvents · SQLite (system library, FTS5) · Swift Concurrency · OSLog · Swift Testing · **zero third-party dependencies**
 
 ## ⚖️ Honest limitations
 

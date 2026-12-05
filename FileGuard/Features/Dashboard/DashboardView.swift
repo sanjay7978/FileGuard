@@ -33,6 +33,14 @@ struct DashboardView: View {
                 }
             } else {
                 List {
+                    if !model.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Section("Files matching “\(model.searchText)” (current or former names)") {
+                            if model.searchResults.isEmpty {
+                                Text("No recorded file has had a name containing this text.").foregroundStyle(.secondary)
+                            }
+                            ForEach(model.searchResults) { SearchResultRow(result: $0) }
+                        }
+                    }
                     Section("Monitored Folders") {
                         ForEach(model.folders) { FolderRow(status: $0) }
                     }
@@ -54,6 +62,8 @@ struct DashboardView: View {
                     }
                 }
                 .accessibilityLabel("FileGuard dashboard")
+                .searchable(text: Binding(get: { model.searchText }, set: { model.search($0) }),
+                            prompt: "Find a file by current or former name")
             }
         }
         .navigationTitle("FileGuard")
@@ -175,6 +185,31 @@ private struct GapRow: View {
             }
             Spacer()
             Text(gap.detectedAt, style: .time).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SearchResultRow: View {
+    let result: FileSearchResult
+
+    var body: some View {
+        let r = result.record
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: r.status == .present ? "doc" : "doc.badge.ellipsis")
+                .foregroundStyle(.secondary).frame(width: 18).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.currentName).fontWeight(.medium)
+                Text(r.status == .present ? "Last known location: \(r.currentPath)"
+                                          : "Removed from the folder (last seen at \(r.currentPath)) — not necessarily deleted")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                let former = result.matchedNames.filter { $0 != r.currentName.searchNormalized }
+                if !former.isEmpty {
+                    Text("Previously named: \(former.joined(separator: ", "))").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer()
+            Text(r.lastSeenAt, style: .date).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

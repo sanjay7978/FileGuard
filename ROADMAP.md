@@ -6,8 +6,8 @@ Full tasks and acceptance criteria per phase: [docs/MASTER_SPEC.md](docs/MASTER_
 |---|-------|-----------|--------|
 | 0 | Research & technical feasibility (+ FSEvents CLI PoC) | — | Complete |
 | 1 | Project foundation (app, menu bar, tests, scripts) | 0 | Complete (SwiftPM; Xcode project deferred, ADR-0006) |
-| 2 | File monitoring engine (FSEvents, snapshots, normalization, gaps) | 1 | **Complete — awaiting approval** |
-| 3 | Persistent database & file history (GRDB/SQLite) | 2 | Not started |
+| 2 | File monitoring engine (FSEvents, snapshots, normalization, gaps) | 1 | Complete |
+| 3 | Persistent database & file history (SQLite) | 2 | **Complete — awaiting approval** |
 | 4 | Native user interface (10 screens + menu bar) | 3 | Not started |
 | 5 | File investigation engine (rename/move reconstruction) | 3, 4 | Not started |
 | 6 | Smart protection & anomaly detection — **first usable MVP** | 5 | Not started |

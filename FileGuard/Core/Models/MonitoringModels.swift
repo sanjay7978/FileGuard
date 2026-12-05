@@ -16,6 +16,8 @@ public enum GapReason: String, Codable, Sendable, Hashable, CaseIterable {
     case historyIncomplete = "history-incomplete"
     /// Some items inside the folder could not be read.
     case inaccessibleItems = "inaccessible-items"
+    /// Events could not be saved (e.g. disk full) and were lost after the retry buffer overflowed.
+    case storageFailure = "storage-failure"
 
     public var displayName: String {
         switch self {
@@ -26,6 +28,7 @@ public enum GapReason: String, Codable, Sendable, Hashable, CaseIterable {
         case .checkpointInvalid: "History checkpoint reset"
         case .historyIncomplete: "Changes while not running"
         case .inaccessibleItems: "Unreadable items"
+        case .storageFailure: "History could not be saved"
         }
     }
 }

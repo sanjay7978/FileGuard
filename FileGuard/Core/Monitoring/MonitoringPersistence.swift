@@ -36,44 +36,44 @@ public struct FolderCheckpoint: Codable, Sendable {
     }
 }
 
-/// Files under FileGuard's data directory (never inside a monitored folder). Interim format until
-/// Phase 3 moves checkpoints into SQLite. Writes are atomic and owner-only (0600).
-public struct CheckpointStore: Sendable {
-    public let directory: URL
+/// What changed in a folder's snapshot since the last successful save.
+public enum SnapshotChange: Sendable {
+    /// Replace everything (first save, or after a failed save).
+    case full([FileEntry])
+    case delta(upserts: [FileEntry], deletes: [String])
+}
 
-    public init(directory: URL) { self.directory = directory }
+/// A checkpoint to persist: resume point + snapshot changes, saved in ONE transaction (ADR-0007).
+public struct CheckpointUpdate: Sendable {
+    public let folderID: MonitoredFolder.ID
+    public let rootPath: String
+    public let volumeUUID: String?
+    public let lastEventID: UInt64
+    public let savedAt: Date
+    public let pending: [EventNormalizer.PendingRemoval]
+    public let snapshot: SnapshotChange
 
-    private func url(_ id: UUID) -> URL { directory.appendingPathComponent("\(id.uuidString).checkpoint") }
-
-    public func load(_ id: MonitoredFolder.ID) -> FolderCheckpoint? {
-        guard let data = try? Data(contentsOf: url(id)) else { return nil }
-        do {
-            return try PropertyListDecoder().decode(FolderCheckpoint.self, from: data)
-        } catch {
-            Log.monitoring.error("Discarding unreadable checkpoint: \(String(describing: error), privacy: .public)")
-            return nil
-        }
-    }
-
-    public func save(_ cp: FolderCheckpoint) throws {
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
-            let enc = PropertyListEncoder()
-            enc.outputFormat = .binary
-            try enc.encode(cp).write(to: url(cp.folderID), options: [.atomic])
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url(cp.folderID).path)
-        } catch {
-            throw FileGuardError.storageFailure(underlying: String(describing: error))
-        }
-    }
-
-    public func delete(_ id: MonitoredFolder.ID) {
-        try? FileManager.default.removeItem(at: url(id))
+    public init(folderID: MonitoredFolder.ID, rootPath: String, volumeUUID: String?, lastEventID: UInt64, savedAt: Date,
+                pending: [EventNormalizer.PendingRemoval], snapshot: SnapshotChange) {
+        self.folderID = folderID
+        self.rootPath = rootPath
+        self.volumeUUID = volumeUUID
+        self.lastEventID = lastEventID
+        self.savedAt = savedAt
+        self.pending = pending
+        self.snapshot = snapshot
     }
 }
 
-/// The user's monitored-folder list and global pause flag (interim JSON file until Phase 3).
+/// Where checkpoints live (live: `FileGuardDatabase`).
+public protocol CheckpointPersistence: Sendable {
+    func loadCheckpoint(_ folderID: MonitoredFolder.ID) async -> FolderCheckpoint?
+    /// Must not succeed while earlier events are still unsaved — the checkpoint may never be ahead of history.
+    func saveCheckpoint(_ update: CheckpointUpdate) async throws
+    func deleteCheckpoint(_ folderID: MonitoredFolder.ID) async
+}
+
+/// LEGACY (Phase 2 JSON file). Only read once to import folders into the database (Phase 3).
 public struct MonitoredFolderStore: Sendable {
     public struct State: Codable, Sendable, Equatable {
         public var folders: [MonitoredFolder] = []

@@ -52,16 +52,19 @@ func waitUntil(timeout: Duration = .seconds(10), _ condition: () async -> Bool) 
 struct MonitorHarness {
     let ws: TemporaryWorkspace
     let root: String
-    let checkpoints: CheckpointStore
+    let database: FileGuardDatabase
     let folder: MonitoredFolder
 
-    init(_ ws: TemporaryWorkspace) throws {
-        self.ws = ws
+    /// Fresh temp folder + a real SQLite database (outside the watched folder) with the folder registered.
+    static func make() async throws -> MonitorHarness {
+        let ws = try TemporaryWorkspace()
         let r = ws.url.appendingPathComponent("watched", isDirectory: true)
         try FileManager.default.createDirectory(at: r, withIntermediateDirectories: true)
-        root = canonicalPath(r)
-        checkpoints = CheckpointStore(directory: ws.url.appendingPathComponent("state/checkpoints", isDirectory: true))
-        folder = MonitoredFolder(displayName: "watched", path: root, addedAt: Date(), origin: .live)
+        let root = canonicalPath(r)
+        let db = try FileGuardDatabase.open(at: ws.url.appendingPathComponent("state/history.sqlite"))
+        let folder = MonitoredFolder(displayName: "watched", path: root, addedAt: Date(), origin: .live)
+        try await db.upsertFolder(folder)
+        return MonitorHarness(ws: ws, root: root, database: db, folder: folder)
     }
 
     func p(_ rel: String) -> String { root + "/" + rel }
@@ -73,7 +76,7 @@ struct MonitorHarness {
         o.tickInterval = .milliseconds(100)
         o.retryInterval = .milliseconds(300)
         configure(&o)
-        return FolderMonitor(folder: folder, root: root, checkpoints: checkpoints, options: o) { await c.sink($0) }
+        return FolderMonitor(folder: folder, root: root, checkpoints: database, options: o) { await c.sink($0) }
     }
 
     func write(_ rel: String, _ s: String = "x") throws {
@@ -93,7 +96,7 @@ struct MonitorHarness {
 struct MonitoringIntegrationTests {
 
     @Test func basicOperationsAreObservedAndNormalized() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         let c = OutputCollector()
         let m = h.makeMonitor(c)
         await m.start()
@@ -120,7 +123,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func atomicSaveAndFolderRename() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         try h.write("report.txt", "draft 1")
         try h.write("proj/x.txt"); try h.write("proj/y/z.txt")
         let c = OutputCollector()
@@ -138,7 +141,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func burstOfFiveThousandCreatesAndDeletes() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         let c = OutputCollector()
         let m = h.makeMonitor(c)
         await m.start()
@@ -171,7 +174,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func queueOverflowTriggersReconciliationAndVisibleGap() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         // Tiny queue + slow consumer ⇒ batches must be dropped.
         let c = OutputCollector(delay: .milliseconds(150))
         let m = h.makeMonitor(c) { $0.queueCapacity = 1; $0.latency = 0.01 }
@@ -191,7 +194,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func pauseStopsRecordingAndResumeRecordsTheGap() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         let c = OutputCollector()
         let m = h.makeMonitor(c)
         await m.start()
@@ -212,14 +215,14 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func restartResumesFromCheckpointAndReplaysHistory() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         try h.write("existing.txt"); try h.write("to-delete.txt")
         let c1 = OutputCollector()
         let m1 = h.makeMonitor(c1)
         await m1.start()
         try await Task.sleep(for: .milliseconds(300))
         await m1.stop()
-        #expect(h.checkpoints.load(h.folder.id) != nil)
+        #expect(await h.database.loadCheckpoint(h.folder.id) != nil)
 
         // Changes while "FileGuard is not running":
         try h.write("offline-new.txt")
@@ -241,7 +244,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func pendingRemovalSurvivesRestart() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         try h.write("x.txt")
         let c1 = OutputCollector()
         let m1 = h.makeMonitor(c1) { $0.removalGrace = 60 }   // long grace: still pending at stop
@@ -249,11 +252,11 @@ struct MonitoringIntegrationTests {
         try h.rm("x.txt")
         #expect(await waitUntil { await m1.pendingRemovalCount == 1 })
         await m1.stop()
-        #expect(h.checkpoints.load(h.folder.id)?.pending.count == 1)
+        #expect(await h.database.loadCheckpoint(h.folder.id)?.pending.count == 1)
     }
 
     @Test func deletedRootBecomesUnavailableThenRecovers() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         try h.write("keep.txt")
         let c = OutputCollector()
         let m = h.makeMonitor(c)
@@ -272,7 +275,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func unreadableSubfolderIsAGapNotACrash() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         try h.write("locked/inner.txt")
         chmod(h.p("locked"), 0o000)
         defer { chmod(h.p("locked"), 0o755) }
@@ -287,7 +290,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func symlinkOutsideIsNotFollowedAndExclusionsHold() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         _ = symlink("/usr/share", h.p("to-usr-share"))
         try h.write(".DS_Store")
         let c = OutputCollector()
@@ -302,7 +305,7 @@ struct MonitoringIntegrationTests {
     }
 
     @Test func monitoringNeverWritesInsideTheFolder() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
+        let h = try await MonitorHarness.make()
         try h.write("a/b/c.txt"); try h.write("d.txt")
         func fingerprint() throws -> [String: String] {
             var out: [String: String] = [:]
@@ -328,18 +331,19 @@ struct MonitoringIntegrationTests {
 
 @Suite("MonitoringEngine integration", .serialized)
 struct MonitoringEngineIntegrationTests {
-    func makeEngine(_ ws: TemporaryWorkspace, history: InMemoryHistoryStore = InMemoryHistoryStore()) -> (MonitoringEngine, AppConfiguration) {
+    func makeEngine(_ ws: TemporaryWorkspace) throws -> (MonitoringEngine, AppConfiguration, FileGuardDatabase) {
         let config = AppConfiguration(dataDirectory: ws.url.appendingPathComponent("AppData", isDirectory: true), demoMode: false)
+        let db = try FileGuardDatabase.open(at: config.databaseURL)
         var o = MonitoringEngine.Options()
         o.monitor.latency = 0.05
         o.monitor.removalGrace = 0.5
         o.monitor.tickInterval = .milliseconds(100)
-        return (MonitoringEngine(configuration: config, history: history, access: FolderAccessManager(securityScoped: false), options: o), config)
+        return (MonitoringEngine(configuration: config, database: db, access: FolderAccessManager(securityScoped: false), options: o), config, db)
     }
 
     @Test func addFolderValidation() async throws {
         let ws = try TemporaryWorkspace()
-        let (engine, config) = makeEngine(ws)
+        let (engine, config, _) = try makeEngine(ws)
         await engine.start()
         #expect(await engine.currentStatus() == .notConfigured)
         let docs = ws.url.appendingPathComponent("Docs", isDirectory: true)
@@ -357,22 +361,21 @@ struct MonitoringEngineIntegrationTests {
 
     @Test func eventsAreStoredBeforeBroadcastAndFoldersPersist() async throws {
         let ws = try TemporaryWorkspace()
-        let history = InMemoryHistoryStore()
-        let (engine, _) = makeEngine(ws, history: history)
+        let (engine, _, history) = try makeEngine(ws)
         await engine.start()
         let folder = ws.url.appendingPathComponent("Watched", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let added = try await engine.addFolder(at: folder)
         #expect(await waitUntil { await engine.currentStatus() == .monitoring(folderCount: 1) })
         try Data("x".utf8).write(to: folder.appendingPathComponent("hello.txt"))
-        #expect(await waitUntil { (await history.recentEvents(limit: 10, offset: 0)).contains { $0.path == "hello.txt" } })
+        #expect(await waitUntil { ((try? await history.recentEvents(limit: 10, offset: 0)) ?? []).contains { $0.path == "hello.txt" } })
 
         await engine.pause()
         #expect(await engine.currentStatus() == .paused)
         await engine.stop()
 
         // A new engine (next launch) restores the folder list and the paused state.
-        let (engine2, _) = makeEngine(ws)
+        let (engine2, _, _) = try makeEngine(ws)
         await engine2.start()
         #expect(await engine2.folderStatuses().map(\.folder.id) == [added.id])
         #expect(await engine2.currentStatus() == .paused)
@@ -384,30 +387,3 @@ struct MonitoringEngineIntegrationTests {
     }
 }
 
-@Suite("Measurements", .serialized)
-struct MeasurementTests {
-    /// Not a pass/fail benchmark (Phase 9 does that properly) — records indicative numbers in the test log.
-    @Test func baselineScanAndCheckpointCost() async throws {
-        let h = try MonitorHarness(TemporaryWorkspace())
-        for d in 0..<100 {
-            try FileManager.default.createDirectory(atPath: h.p("d\(d)"), withIntermediateDirectories: true)
-            for f in 0..<200 { FileManager.default.createFile(atPath: h.p("d\(d)/f\(f).txt"), contents: nil) }
-        }
-        let clock = ContinuousClock()
-        var t = clock.now
-        let scan = SnapshotScanner(probe: LocalFileSystemProbe(), exclusions: .default).scan(h.root, root: h.root)
-        let scanTime = clock.now - t
-        #expect(scan.entries.count == 20_101)
-        let cp = FolderCheckpoint(folderID: h.folder.id, rootPath: h.root, volumeUUID: "x", lastEventID: 1,
-                                  savedAt: Date(), snapshot: SnapshotStore(scan.entries), pending: [])
-        t = clock.now
-        try h.checkpoints.save(cp)
-        let saveTime = clock.now - t
-        t = clock.now
-        let loaded = h.checkpoints.load(h.folder.id)
-        let loadTime = clock.now - t
-        #expect(loaded?.snapshot.count == 20_101)
-        let size = (try FileManager.default.attributesOfItem(atPath: h.checkpoints.directory.appendingPathComponent("\(h.folder.id.uuidString).checkpoint").path)[.size] as? NSNumber)?.intValue ?? 0
-        print("[measure] 20,101 items: baseline scan \(scanTime), checkpoint save \(saveTime), load \(loadTime), size \(size / 1024) KB")
-    }
-}

@@ -10,10 +10,14 @@ public final class SettingsStore: @unchecked Sendable {
         case historyRetentionDays
         case showActivityCountInMenuBar
         case notificationsEnabled
+        case maxDatabaseMegabytes
     }
 
     public static let defaultRetentionDays = 90
     public static let retentionRange = 1...3650
+    public static let defaultMaxDatabaseMegabytes = 500
+    public static let databaseSizeRange = 50...20_000
+    public static var defaultMaxDatabaseBytes: Int64 { Int64(defaultMaxDatabaseMegabytes) * 1_048_576 }
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -21,6 +25,7 @@ public final class SettingsStore: @unchecked Sendable {
             Key.historyRetentionDays.rawValue: Self.defaultRetentionDays,
             Key.showActivityCountInMenuBar.rawValue: true,
             Key.notificationsEnabled.rawValue: true,
+            Key.maxDatabaseMegabytes.rawValue: Self.defaultMaxDatabaseMegabytes,
         ])
     }
 
@@ -38,6 +43,16 @@ public final class SettingsStore: @unchecked Sendable {
     public var notificationsEnabled: Bool {
         get { defaults.bool(forKey: Key.notificationsEnabled.rawValue) }
         set { defaults.set(newValue, forKey: Key.notificationsEnabled.rawValue) }
+    }
+
+    /// Upper bound for FileGuard's history database (MB), clamped to `databaseSizeRange`.
+    public var maxDatabaseMegabytes: Int {
+        get { min(max(defaults.integer(forKey: Key.maxDatabaseMegabytes.rawValue), Self.databaseSizeRange.lowerBound), Self.databaseSizeRange.upperBound) }
+        set { defaults.set(min(max(newValue, Self.databaseSizeRange.lowerBound), Self.databaseSizeRange.upperBound), forKey: Key.maxDatabaseMegabytes.rawValue) }
+    }
+
+    public var retentionPolicy: RetentionPolicy {
+        RetentionPolicy(maxAgeDays: historyRetentionDays, maxDatabaseBytes: Int64(maxDatabaseMegabytes) * 1_048_576)
     }
 
     public func resetToDefaults() {

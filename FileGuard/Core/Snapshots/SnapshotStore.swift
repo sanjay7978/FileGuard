@@ -10,11 +10,15 @@ public struct SnapshotStore: Sendable {
     public private(set) var entries: [String: FileEntry] = [:]
     private var children: [String: Set<String>] = [:]
     private var byIdentity: [FileIdentity: Set<String>] = [:]
+    /// Paths inserted, replaced or removed since the last `drainChanges()` (for incremental persistence).
+    private var changed: Set<String> = []
 
     public init() {}
 
+    /// Builds a store from existing entries (journal starts empty: these are the persisted/baseline state).
     public init<S: Sequence>(_ items: S) where S.Element == FileEntry {
         for e in items { insert(e) }
+        changed.removeAll()
     }
 
     public var count: Int { entries.count }
@@ -25,12 +29,14 @@ public struct SnapshotStore: Sendable {
         entries[e.path] = e
         children[parent(of: e.path), default: []].insert(e.path)
         byIdentity[e.identity, default: []].insert(e.path)
+        changed.insert(e.path)
     }
 
     /// Removes one path (not its descendants).
     @discardableResult
     public mutating func remove(_ path: String) -> FileEntry? {
         guard let old = entries.removeValue(forKey: path) else { return nil }
+        changed.insert(path)
         let p = parent(of: path)
         children[p]?.remove(path)
         if children[p]?.isEmpty == true { children[p] = nil }
@@ -60,6 +66,22 @@ public struct SnapshotStore: Sendable {
 
     public func paths(withIdentity id: FileIdentity) -> Set<String> { byIdentity[id] ?? [] }
 
+    public var hasChanges: Bool { !changed.isEmpty }
+
+    /// Returns and clears the change journal: current entries for changed paths, and paths now absent.
+    public mutating func drainChanges() -> (upserts: [FileEntry], deletes: [String]) {
+        var ups: [FileEntry] = []
+        var dels: [String] = []
+        for p in changed {
+            if let e = entries[p] { ups.append(e) } else { dels.append(p) }
+        }
+        changed.removeAll(keepingCapacity: true)
+        return (ups, dels)
+    }
+
+    /// Clears the journal without reporting (e.g. right after a full save).
+    public mutating func clearChanges() { changed.removeAll(keepingCapacity: true) }
+
     private mutating func unindexIdentity(_ e: FileEntry) {
         byIdentity[e.identity]?.remove(e.path)
         if byIdentity[e.identity]?.isEmpty == true { byIdentity[e.identity] = nil }
@@ -72,6 +94,7 @@ extension SnapshotStore: Codable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         self.init(try c.decode([FileEntry].self))
+        clearChanges()
     }
 
     public func encode(to encoder: Encoder) throws {

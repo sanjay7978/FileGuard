@@ -36,10 +36,17 @@ enum SandboxSelfTest {
 
         // 2. Real FolderMonitor (FSEvents) on the disposable folder.
         let collector = Collector()
-        let checkpoints = CheckpointStore(directory: base.appendingPathComponent("cp", isDirectory: true))
+        let database: FileGuardDatabase
+        do { database = try FileGuardDatabase.open(at: base.appendingPathComponent("selftest.sqlite")) } catch {
+            print(#"{"result":"fail","reason":"cannot open SQLite database in sandbox"}"#); return 1
+        }
         let folder = MonitoredFolder(displayName: "selftest", path: rootPath, addedAt: Date(), origin: .live)
-        let monitor = FolderMonitor(folder: folder, root: rootPath, checkpoints: checkpoints) { out in
-            if case .events(let e) = out { collector.add(e) }
+        try? await database.upsertFolder(folder)
+        let monitor = FolderMonitor(folder: folder, root: rootPath, checkpoints: database) { out in
+            if case .events(let e) = out {
+                collector.add(e)
+                try? await database.append(e)
+            }
         }
         await monitor.start()
         let state = await monitor.state
@@ -69,7 +76,12 @@ enum SandboxSelfTest {
         ]
         for (name, ok) in checks { report[name] = ok ? "ok" : "MISSING" }
         report["eventCount"] = "\(ev.count)"
-        let pass = checks.allSatisfy(\.1) && report["bookmark"] == "ok"
+        let stored = (try? await database.count()) ?? 0
+        let found = (try? await database.searchFiles(FileSearchQuery(text: "a.txt"))) ?? []
+        report["sqlite"] = stored == ev.count && found.first?.record.currentPath == "sub/b.txt" ? "ok (\(stored) events, search follows rename)" : "MISMATCH"
+        report["checkpoint"] = await database.loadCheckpoint(folder.id) != nil ? "ok" : "MISSING"
+        let pass = checks.allSatisfy(\.1) && report["bookmark"] == "ok" && report["sqlite"]?.hasPrefix("ok") == true
+            && report["checkpoint"] == "ok"
         report["result"] = pass ? "pass" : "fail"
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             print(String(decoding: data, as: UTF8.self))

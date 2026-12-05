@@ -20,7 +20,14 @@
 - **MonitoringEngine (2):** add-folder validation (duplicate, nested, contains data dir, `/`, missing) and persistence of folders and pause across engine restarts.
 - **Sandbox self-test:** `build/FileGuard.app/Contents/MacOS/FileGuard --self-test` → pass.
 
-## Unit tests (Phase 3+, deterministic)
+## Phase 3 (executed)
+`scripts/test.sh` → **126 tests in 20 suites, all passing; 3 consecutive full runs** (plus one owner-only file-permission assertion added afterwards and re-run).
+- **FileGuardDatabase unit tests (21, in-memory SQLite):** schema and indexes; all-field round trip; idempotent append; rename/move chain = one record found by former name; folder rename relocates contents (prefix trap); removed stays searchable; folder removal; atomic save merges temp; move over existing; case/Unicode-insensitive search; short and wildcard queries; event filters and pagination; all-or-nothing batches; checkpoint refused while writes pending; retry-buffer overflow → storage-failure gap; checkpoint full/delta; gap upsert; folder soft delete and settings; retention by age keeps present files; clear history.
+- **Database integration (6, on disk):** close/reopen keeps everything (and files are 0600); v2 migration preserves data and an older app refuses a newer DB; damaged file moved aside and replaced; simulated disk-full (`max_page_count`) buffered then flushed with no loss; **engine restart: a file renamed while not running is still found by its original name**; Phase 2 folder list imported once.
+- **Benchmark (1):** 100,000 events (see docs/DATABASE.md); asserts sub-second queries.
+- All Phase 2 monitoring tests now run against the real SQLite backend.
+
+## Unit tests (Phase 4+, deterministic)
 - Normalizer: synthetic raw batches + fake stat results → expected normalized events (port S01–S28 as table-driven tests that don't depend on timing).
 - Identity matching: hard links, ambiguous candidates, inode reuse, case-only rename, NFC/NFD.
 - Checkpoint validation: UUID mismatch, IDs wrapped, `RootChanged`.

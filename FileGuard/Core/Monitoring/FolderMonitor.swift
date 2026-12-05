@@ -26,7 +26,7 @@ public actor FolderMonitor {
     public nonisolated let root: String
     private let probe: any FileSystemProbe
     private let exclusions: ExclusionRules
-    private let checkpoints: CheckpointStore
+    private let checkpoints: any CheckpointPersistence
     private let options: Options
     private let sink: @Sendable (Output) async -> Void
     private let clock: @Sendable () -> Date
@@ -40,6 +40,8 @@ public actor FolderMonitor {
     private var volumeUUID: String?
     private var verifyAfterHistory = false
     private var dirty = false
+    /// True until a full snapshot has been saved successfully (then only deltas are written).
+    private var needsFullSave = true
     private var lastSave = Date.distantPast
     private var pauseGap: MonitoringGap?
     private var unavailableGap: MonitoringGap?
@@ -48,7 +50,7 @@ public actor FolderMonitor {
     public private(set) var rawEventCount = 0
 
     public init(folder: MonitoredFolder, root: String, probe: any FileSystemProbe = LocalFileSystemProbe(),
-                exclusions: ExclusionRules = .default, checkpoints: CheckpointStore, options: Options = Options(),
+                exclusions: ExclusionRules = .default, checkpoints: any CheckpointPersistence, options: Options = Options(),
                 clock: @escaping @Sendable () -> Date = Date.init, sink: @escaping @Sendable (Output) async -> Void) {
         self.folder = folder
         self.root = canonicalPath(root)   // must match FSEvents' real paths
@@ -80,13 +82,16 @@ public actor FolderMonitor {
         volumeUUID = fseventsDatabaseUUID(forDevice: rootEntry.identity.device)
         var gaps: [MonitoringGap] = []
         let since: UInt64
-        if let cp = checkpoints.load(folder.id), cp.isUsable(rootPath: root, volumeUUID: volumeUUID) {
+        let stored = await checkpoints.loadCheckpoint(folder.id)
+        if let cp = stored, cp.isUsable(rootPath: root, volumeUUID: volumeUUID) {
             normalizer = makeNormalizer(snapshot: cp.snapshot, pending: cp.pending)
             since = cp.lastEventID
             verifyAfterHistory = true
+            needsFullSave = false
             Log.monitoring.info("Resuming from checkpoint (\(cp.snapshot.count, privacy: .public) items)")
         } else {
-            let hadCheckpoint = normalizer != nil || checkpoints.load(folder.id) != nil
+            let hadCheckpoint = normalizer != nil || stored != nil
+            needsFullSave = true
             since = currentFSEventID()
             let scan = SnapshotScanner(probe: probe, exclusions: exclusions).scan(root, root: root)
             if var n = normalizer {
@@ -124,7 +129,7 @@ public actor FolderMonitor {
         }
         await sinkGaps(gaps)
         await setState(.monitoring)
-        saveCheckpoint()
+        await saveCheckpoint()
         startTicker()
     }
 
@@ -141,7 +146,7 @@ public actor FolderMonitor {
         pauseGap = MonitoringGap(folderID: folder.id, reason: .paused, detectedAt: now, startedAt: now,
                                  detail: "Monitoring was paused by the user. Changes made while paused are not recorded.")
         await sinkGaps([pauseGap!])
-        saveCheckpoint()
+        await saveCheckpoint()
         await setState(.paused)
     }
 
@@ -172,7 +177,7 @@ public actor FolderMonitor {
             return
         }
         dirty = true
-        saveCheckpoint()
+        await saveCheckpoint()
         await setState(.monitoring)
         startTicker()
     }
@@ -182,7 +187,7 @@ public actor FolderMonitor {
         retry?.cancel(); retry = nil
         await stopSource()
         ticker?.cancel(); ticker = nil
-        saveCheckpoint()
+        await saveCheckpoint()
     }
 
     // MARK: - Ingestion
@@ -258,7 +263,7 @@ public actor FolderMonitor {
             return
         }
         await stopSource(fromConsumer: true)
-        saveCheckpoint()
+        await saveCheckpoint()
         await becomeUnavailable("the folder was moved, deleted or its disk was disconnected")
     }
 
@@ -319,19 +324,32 @@ public actor FolderMonitor {
         normalizer = n
         if !removed.isEmpty { dirty = true }
         await emit(removed)
-        if dirty && now.timeIntervalSince(lastSave) >= options.checkpointInterval { saveCheckpoint() }
+        if dirty && now.timeIntervalSince(lastSave) >= options.checkpointInterval { await saveCheckpoint() }
     }
 
-    private func saveCheckpoint() {
-        guard let n = normalizer, lastEventID > 0 else { return }
-        let cp = FolderCheckpoint(folderID: folder.id, rootPath: root, volumeUUID: volumeUUID, lastEventID: lastEventID,
-                                  savedAt: clock(), snapshot: n.snapshot, pending: n.pendingRemovals)
+    /// Saves the resume point and snapshot changes in one transaction. Incremental after the first full save.
+    /// On failure the checkpoint simply stays older (events are replayed rather than lost) and the next
+    /// save is a full one, so no snapshot change can be skipped.
+    private func saveCheckpoint() async {
+        guard var n = normalizer, lastEventID > 0 else { return }
+        let change: SnapshotChange
+        if needsFullSave {
+            change = .full(Array(n.snapshot.entries.values))
+            n.clearSnapshotChanges()
+        } else {
+            let c = n.drainSnapshotChanges()
+            change = .delta(upserts: c.upserts, deletes: c.deletes)
+        }
+        normalizer = n
+        let update = CheckpointUpdate(folderID: folder.id, rootPath: root, volumeUUID: volumeUUID, lastEventID: lastEventID,
+                                      savedAt: clock(), pending: n.pendingRemovals, snapshot: change)
         do {
-            try checkpoints.save(cp)
+            try await checkpoints.saveCheckpoint(update)
+            needsFullSave = false
             dirty = false
             lastSave = clock()
         } catch {
-            // Keep `dirty`: the checkpoint simply stays older, so events are replayed rather than lost.
+            needsFullSave = true
             Log.monitoring.error("Checkpoint save failed: \(String(describing: error), privacy: .public)")
         }
     }

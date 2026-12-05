@@ -53,6 +53,10 @@ public struct EventNormalizer: Sendable {
     }
 
     public var pendingCount: Int { pending.values.reduce(0) { $0 + $1.count } }
+
+    /// Snapshot changes since the last call (for incremental checkpoint persistence).
+    public mutating func drainSnapshotChanges() -> (upserts: [FileEntry], deletes: [String]) { snapshot.drainChanges() }
+    public mutating func clearSnapshotChanges() { snapshot.clearChanges() }
     public var pendingRemovals: [PendingRemoval] { pending.values.flatMap { $0 } }
 
     // MARK: - Path helpers

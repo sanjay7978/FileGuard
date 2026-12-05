@@ -71,8 +71,9 @@ Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk A
 | FileMonitoringEngine | `FileMonitoringService` protocol, `MonitoringEngine` (folders, bookmarks, status), `FolderMonitor` (per-folder actor), `FSEventStreamSource` (bounded ingestion) | Phase 2, ADR-0007 |
 | SnapshotEngine | `SnapshotStore` (indexed by parent and identity), `SnapshotScanner`, `FileSystemProbe`/`LocalFileSystemProbe`, `ExclusionRules` | Phase 2 |
 | EventNormalizationEngine + FileIdentityEngine | `EventNormalizer` (pure value type; identity correlation, pending removals, gaps), `RawFSEvent`/`FSEventFlags` | Phase 2 |
-| Checkpoints | `FolderCheckpoint`, `CheckpointStore`, `MonitoredFolderStore` (interim files until Phase 3) | ADR-0007 |
-| DatabaseLayer | `HistoryStore` protocol, `InMemoryHistoryStore` (bounded) | SQLite/GRDB arrives in Phase 3 |
+| Checkpoints | `FolderCheckpoint`, `CheckpointUpdate` (full/delta), `CheckpointPersistence` (implemented by `FileGuardDatabase`) | ADR-0007, ADR-0010 |
+| DatabaseLayer | `FileGuardDatabase` actor (SQLite: events, records, search, checkpoints, gaps, folders, retention, integrity), `SQLiteConnection` wrapper, `Migrator`/`Schema`; `HistoryStore` protocol (+ `InMemoryHistoryStore` for demo/tests) | Phase 3, ADR-0009/0010, docs/DATABASE.md |
+| HistoryEngine + SearchEngine (backend) | `searchFiles` (current + former names, FTS5 trigram), `events(matching:)`, `history(ofRecord:)`, `paths(ofRecord:)` | Phase 3; UI in Phase 4/5 |
 | PermissionManager | `FolderAccessManager` (security-scoped bookmarks) | Entitlements added in Phase 2 |
 | SettingsManager | `SettingsStore` (UserDefaults, injectable suite) | |
 | DiagnosticsManager | `Log` (OSLog categories) | Paths are always `.private` |
@@ -109,6 +110,12 @@ FolderMonitor actor (single consumer, ordered)
    │ RootChanged / missing root → unavailable + retry every 15 s
    │ ticker 250 ms: finalize pending removals; checkpoint every 15 s if dirty
    ▼
-MonitoringEngine actor → HistoryStore.append (persist first) → Broadcast to UI (lossy notifications)
+MonitoringEngine actor → FileGuardDatabase.append (transaction: events + file records; retry buffer on failure)
+   → Broadcast to UI (lossy notifications). Checkpoints: FolderMonitor → saveCheckpoint (delta, refused while writes pending)
 ```
 Rules: see ADR-0007 (ingestion, checkpoints, startup race, realpath) and ADR-0008 (pause, folder contents). Accuracy limits: docs/MONITORING_ACCURACY.md.
+
+## Phase 3 persistence (as built)
+- One `FileGuardDatabase` actor owns one SQLite connection (WAL). All writes are transactional; reads are fast enough to share it (docs/DATABASE.md).
+- The engine persists folders, the pause flag, gaps and checkpoints in the same database, plus events and records.
+- `AppEnvironment.live` opens the database. A damaged file is recovered (UI banner). If the database can't be opened at all, it falls back to an in-memory database and warns that nothing will persist.

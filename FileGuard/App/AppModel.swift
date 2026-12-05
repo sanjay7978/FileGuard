@@ -23,9 +23,14 @@ final class AppModel {
     private var subscriptions: [Task<Void, Never>] = []
     private var started = false
 
+    /// Current search (historical filename search).
+    var searchText = ""
+    private(set) var searchResults: [FileSearchResult] = []
+    private var searchTask: Task<Void, Never>?
+
     init(environment: AppEnvironment, startupError: FileGuardError? = nil) {
         self.environment = environment
-        self.startupError = startupError
+        self.startupError = startupError ?? environment.startupIssue
     }
 
     var isDemo: Bool { environment.isDemo }
@@ -51,6 +56,7 @@ final class AppModel {
         subscriptions.append(Task { [weak self] in for await batch in eventStream { self?.record(batch) } })
         subscriptions.append(Task { [weak self] in for await g in gapStream { self?.record(g) } })
         subscriptions.append(Task { [weak self] in for await f in folderStream { self?.folders = f } })
+        await loadPersistedHistory()
         await m.start()
     }
 
@@ -72,11 +78,42 @@ final class AppModel {
         await environment.monitoring.removeFolder(id: id)
     }
 
+    /// Shows what was recorded in earlier sessions (history now survives restarts).
+    func loadPersistedHistory() async {
+        do {
+            recentEvents = try await environment.history.recentEvents(limit: Self.recentLimit, offset: 0)
+            totalEventCount = try await environment.history.count()
+            if let db = environment.database {
+                gaps = Array(try await db.recentGaps(limit: Self.gapLimit))
+            }
+        } catch {
+            lastError = .storageFailure(underlying: String(describing: error))
+        }
+    }
+
+    /// Debounced search by current or previous filename.
+    func search(_ text: String) {
+        searchText = text
+        searchTask?.cancel()
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { searchResults = []; return }
+        let history = environment.history
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            let results = (try? await history.searchFiles(FileSearchQuery(text: trimmed, limit: 50))) ?? []
+            guard !Task.isCancelled else { return }
+            self?.searchResults = results
+        }
+    }
+
     func clearHistory() async {
         do {
             try await environment.history.removeAll()
             recentEvents = []
             totalEventCount = 0
+            searchResults = []
+            gaps = []
             Log.app.notice("History cleared by user")
         } catch {
             lastError = .storageFailure(underlying: String(describing: error))

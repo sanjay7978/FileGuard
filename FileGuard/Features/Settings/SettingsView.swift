@@ -7,6 +7,8 @@ struct SettingsView: View {
     @State private var showCount = true
     @State private var notifications = true
     @State private var confirmClear = false
+    @State private var maxMB = SettingsStore.defaultMaxDatabaseMegabytes
+    @State private var stats: DatabaseStatistics?
 
     var body: some View {
         Form {
@@ -16,11 +18,20 @@ struct SettingsView: View {
                 }
                 .onChange(of: retentionDays) { _, v in model.environment.settings.historyRetentionDays = v }
 
+                Stepper(value: $maxMB, in: SettingsStore.databaseSizeRange, step: 50) {
+                    LabeledContent("Maximum history size", value: "\(maxMB) MB")
+                }
+                .onChange(of: maxMB) { _, v in model.environment.settings.maxDatabaseMegabytes = v }
+
+                if let stats {
+                    LabeledContent("Stored", value: "\(stats.events) events · \(stats.records) files · \(ByteCountFormatter.string(fromByteCount: stats.bytes, countStyle: .file))")
+                }
+
                 Button("Clear History…", role: .destructive) { confirmClear = true }
                     .confirmationDialog("Clear all recorded history?", isPresented: $confirmClear) {
                         Button("Clear History", role: .destructive) { Task { await model.clearHistory() } }
                     } message: {
-                        Text("This deletes FileGuard's records only. Your files are not touched.")
+                        Text("This permanently deletes FileGuard's records (events, file histories, gaps). Your files are not touched.")
                     }
             }
 
@@ -53,6 +64,8 @@ struct SettingsView: View {
             retentionDays = s.historyRetentionDays
             showCount = s.showActivityCountInMenuBar
             notifications = s.notificationsEnabled
+            maxMB = s.maxDatabaseMegabytes
         }
+        .task { stats = try? await model.environment.database?.statistics() }
     }
 }
