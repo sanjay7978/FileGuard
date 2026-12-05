@@ -101,10 +101,17 @@ public struct FileEvent: Identifiable, Codable, Sendable, Hashable {
     public let sourceEventIDs: [UInt64]
     public let notes: [String]
     public let origin: DataOrigin
+    /// Union of raw FSEvents flags seen for this path in the batch (nil when not from FSEvents, e.g. rescans).
+    public let rawFlags: UInt32?
+    /// Item size in bytes after the change (before it, for removals). Nil when unknown.
+    public let size: Int64?
+    /// Filesystem modification time of the item — NOT when the event was observed.
+    public let modifiedAt: Date?
 
     public init(id: UUID = UUID(), folderID: MonitoredFolder.ID, kind: FileEventKind, confidence: Confidence,
                 path: String, previousPath: String? = nil, itemKind: ItemKind? = nil, identity: FileIdentity? = nil,
-                observedAt: Date, sourceEventIDs: [UInt64] = [], notes: [String] = [], origin: DataOrigin) {
+                observedAt: Date, sourceEventIDs: [UInt64] = [], notes: [String] = [], origin: DataOrigin,
+                rawFlags: UInt32? = nil, size: Int64? = nil, modifiedAt: Date? = nil) {
         self.id = id
         self.folderID = folderID
         self.kind = kind
@@ -117,6 +124,9 @@ public struct FileEvent: Identifiable, Codable, Sendable, Hashable {
         self.sourceEventIDs = sourceEventIDs
         self.notes = notes
         self.origin = origin
+        self.rawFlags = rawFlags
+        self.size = size
+        self.modifiedAt = modifiedAt
     }
 }
 

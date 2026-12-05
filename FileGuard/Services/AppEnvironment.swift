@@ -21,18 +21,22 @@ public struct AppEnvironment: Sendable {
 
     public var isDemo: Bool { configuration.demoMode }
 
-    /// Real services. Until Phase 2/3 these are honest placeholders (no monitoring, in-memory history).
-    public static func live(configuration: AppConfiguration, settings: SettingsStore = SettingsStore()) -> AppEnvironment {
-        AppEnvironment(configuration: configuration, monitoring: InactiveMonitoringService(),
-                       history: InMemoryHistoryStore(), settings: settings, folderAccess: FolderAccessManager())
+    /// Real services: FSEvents monitoring engine. History is in memory until Phase 3 (SQLite).
+    public static func live(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),
+                            folderAccess: FolderAccessManager = FolderAccessManager(),
+                            options: MonitoringEngine.Options = MonitoringEngine.Options()) -> AppEnvironment {
+        let history = InMemoryHistoryStore()
+        let engine = MonitoringEngine(configuration: configuration, history: history, access: folderAccess, options: options)
+        return AppEnvironment(configuration: configuration, monitoring: engine, history: history,
+                              settings: settings, folderAccess: folderAccess)
     }
 
     /// Demo services: scripted, clearly labelled mock data.
     public static func demo(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),
                             interval: Duration? = .seconds(4)) -> AppEnvironment {
-        AppEnvironment(configuration: configuration, monitoring: MockMonitoringService(interval: interval),
-                       history: InMemoryHistoryStore(capacity: 500), settings: settings,
-                       folderAccess: FolderAccessManager())
+        let history = InMemoryHistoryStore(capacity: 500)
+        return AppEnvironment(configuration: configuration, monitoring: MockMonitoringService(history: history, interval: interval),
+                              history: history, settings: settings, folderAccess: FolderAccessManager())
     }
 
     public static func make(configuration: AppConfiguration, settings: SettingsStore = SettingsStore()) -> AppEnvironment {

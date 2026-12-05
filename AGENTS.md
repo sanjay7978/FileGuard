@@ -34,6 +34,8 @@ Start simple; split into packages/targets only with a clear testing/architecture
 ## Coding conventions
 - Logic goes in `FileGuardCore`; `FileGuard/App` + `Features` stay thin. Services are chosen only in `AppEnvironment`.
 - Concurrency rules: docs/ARCHITECTURE.md → "Concurrency conventions".
+- Paths: always `canonicalPath()` (realpath). Never `URL.resolvingSymlinksInPath()` for anything compared with FSEvents paths.
+- Monitoring claims must stay within docs/MONITORING_ACCURACY.md.
 - Swift API Design Guidelines; small types; value types for models; `actor` for shared mutable state.
 - No blocking work on the main thread; bounded queues + backpressure for event ingestion.
 - Nullable fields when data is genuinely unknown — never invent values.
@@ -46,6 +48,7 @@ App (SwiftPM, see ADR-0006; works with Command Line Tools only):
 - Test (unit + integration, Swift Testing): `scripts/test.sh` (extra args go to `swift test`, e.g. `--filter AppModel`)
 - Bundle signed sandboxed app: `scripts/build-app.sh` → `build/FileGuard.app`
 - Run: `scripts/run.sh` (live) or `scripts/run.sh --demo` (simulated, clearly labelled data)
+- In-sandbox check (FSEvents + bookmarks inside the sandbox): `build/FileGuard.app/Contents/MacOS/FileGuard --self-test`
 - Manual-test fixtures: `scripts/create-test-workspace.sh [path] [--reset]` (default `~/FileGuardTestWorkspace`)
 - Logs: `log stream --predicate 'subsystem == "io.github.sanjay7978.fileguard"' --level debug`
 - Phase 0 PoC build: `cd poc/fsevents-poc && swift build -c release`

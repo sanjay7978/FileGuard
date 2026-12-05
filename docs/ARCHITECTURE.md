@@ -68,12 +68,16 @@ Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk A
 | Spec module | Phase 1 type | Notes |
 |---|---|---|
 | Models | `DomainModels.swift`: `FileEvent`, `FileIdentity`, `Confidence`, `FileEventKind`, `MonitoredFolder`, `MonitoringStatus`, `DataOrigin` | Vocabulary matches the PoC |
-| FileMonitoringEngine | `FileMonitoringService` protocol, `InactiveMonitoringService` | The real FSEvents engine arrives in Phase 2 |
+| FileMonitoringEngine | `FileMonitoringService` protocol, `MonitoringEngine` (folders, bookmarks, status), `FolderMonitor` (per-folder actor), `FSEventStreamSource` (bounded ingestion) | Phase 2, ADR-0007 |
+| SnapshotEngine | `SnapshotStore` (indexed by parent and identity), `SnapshotScanner`, `FileSystemProbe`/`LocalFileSystemProbe`, `ExclusionRules` | Phase 2 |
+| EventNormalizationEngine + FileIdentityEngine | `EventNormalizer` (pure value type; identity correlation, pending removals, gaps), `RawFSEvent`/`FSEventFlags` | Phase 2 |
+| Checkpoints | `FolderCheckpoint`, `CheckpointStore`, `MonitoredFolderStore` (interim files until Phase 3) | ADR-0007 |
 | DatabaseLayer | `HistoryStore` protocol, `InMemoryHistoryStore` (bounded) | SQLite/GRDB arrives in Phase 3 |
 | PermissionManager | `FolderAccessManager` (security-scoped bookmarks) | Entitlements added in Phase 2 |
 | SettingsManager | `SettingsStore` (UserDefaults, injectable suite) | |
 | DiagnosticsManager | `Log` (OSLog categories) | Paths are always `.private` |
 | NativeUserInterface | `FileGuardApp`, `AppModel`, `MenuBarContent`, `DashboardView`, `SettingsView` | |
+| Diagnostics | `FileGuard --self-test` (in-sandbox FSEvents and bookmark check) | Phase 2 |
 | Mocks | `MockMonitoringService` | Every event has `origin == .demo`, with a banner and DEMO badges in the UI |
 | Composition root | `AppEnvironment.live / .demo / .make` | `--demo` launch argument selects demo services |
 
@@ -92,4 +96,19 @@ Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk A
 `FileGuardError` gives typed cases with a user-facing `errorDescription` and `recoverySuggestion`. Logs record the case, not private details (`privacy: .private`).
 
 ### Permissions in Phase 1
-Entitlements: `com.apple.security.app-sandbox` **only**. No file, network or other access is requested. The data directory resolves inside the sandbox container (`~/Library/Containers/io.github.sanjay7978.fileguard/…`).
+Entitlements: `app-sandbox`, `files.user-selected.read-only`, `files.bookmarks.app-scope` (Phase 2). No network, no write access to user files. The data directory resolves inside the sandbox container (`~/Library/Containers/io.github.sanjay7978.fileguard/…`).
+
+## Phase 2 monitoring pipeline (as built)
+```
+FSEventStream (per folder, FileEvents + ExtendedData + WatchRoot)
+   │ callback: copy batch → AsyncStream.bufferingOldest(1024)   ── full? → overflow flag
+   ▼
+FolderMonitor actor (single consumer, ordered)
+   │ EventNormalizer.process(batch)  → events + gaps        (overflow → rescan + queueOverflow gap)
+   │ HistoryDone after checkpoint resume → verification rescan (historyIncomplete gap if diffs)
+   │ RootChanged / missing root → unavailable + retry every 15 s
+   │ ticker 250 ms: finalize pending removals; checkpoint every 15 s if dirty
+   ▼
+MonitoringEngine actor → HistoryStore.append (persist first) → Broadcast to UI (lossy notifications)
+```
+Rules: see ADR-0007 (ingestion, checkpoints, startup race, realpath) and ADR-0008 (pause, folder contents). Accuracy limits: docs/MONITORING_ACCURACY.md.

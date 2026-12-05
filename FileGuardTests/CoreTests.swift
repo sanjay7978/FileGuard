@@ -211,14 +211,18 @@ struct BroadcastTests {
 
 @Suite("Monitoring services")
 struct MonitoringServiceTests {
-    @Test func inactiveServiceIsHonestlyNotConfigured() async {
-        let s = InactiveMonitoringService()
+    @Test func mockRefusesRealFoldersInDemoMode() async {
+        let s = MockMonitoringService(interval: nil)
+        await #expect(throws: FileGuardError.unsupportedInDemoMode) {
+            try await s.addFolder(at: URL(fileURLWithPath: "/tmp"))
+        }
+    }
+
+    @Test func mockPauseRecordsADemoGap() async {
+        let s = MockMonitoringService(interval: nil)
         await s.start()
-        #expect(await s.currentStatus() == .notConfigured)
         await s.pause()
-        #expect(await s.currentStatus() == .paused)
-        await s.resume()
-        #expect(await s.currentStatus() == .notConfigured)
+        #expect(await s.recentGaps().first?.reason == .paused)
     }
 
     @Test func mockEventsAreAlwaysMarkedDemo() async {
@@ -245,14 +249,14 @@ struct MonitoringServiceTests {
         var it = s.events().makeAsyncIterator()
         await s.start()
         let sent = await s.emitDemoEvent()
-        #expect(await it.next() == sent)
+        #expect(await it.next()?.first == sent)
     }
 
     @Test func mockTickerEmitsOnItsOwn() async {
         let s = MockMonitoringService(interval: .milliseconds(20))
         var it = s.events().makeAsyncIterator()
         await s.start()
-        #expect(await it.next()?.origin == .demo)
+        #expect(await it.next()?.first?.origin == .demo)
         await s.stop()
     }
 }
@@ -261,9 +265,9 @@ struct MonitoringServiceTests {
 struct AppEnvironmentTests {
     let dir = URL(fileURLWithPath: "/tmp/fg-env-test")
 
-    @Test func liveUsesInactiveMonitoring() {
+    @Test func liveUsesMonitoringEngine() {
         let env = AppEnvironment.make(configuration: .init(dataDirectory: dir, demoMode: false))
-        #expect(env.monitoring is InactiveMonitoringService)
+        #expect(env.monitoring is MonitoringEngine)
         #expect(!env.isDemo)
     }
 

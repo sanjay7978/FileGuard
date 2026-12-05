@@ -82,3 +82,16 @@ struct FilesystemIntegrationTests {
         #expect(!FileManager.default.fileExists(atPath: path))
     }
 }
+
+@Suite("Path canonicalization")
+struct PathCanonicalizationTests {
+    @Test func keepsPrivatePrefixThatFSEventsReports() throws {
+        // Regression: URL.resolvingSymlinksInPath() turns /private/var/… into /var/…, which never
+        // matches FSEvents paths, so every event was discarded as out of scope.
+        let ws = try TemporaryWorkspace()
+        let viaSymlink = "/var/" + canonicalPath(ws.url).components(separatedBy: "/private/var/").last!
+        #expect(canonicalPath(viaSymlink).hasPrefix("/private/var/"))
+        #expect(canonicalPath(ws.url) == canonicalPath(viaSymlink))
+        #expect(canonicalPath("/nonexistent/a/../b") == "/nonexistent/b")
+    }
+}

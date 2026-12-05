@@ -10,6 +10,9 @@ public enum FileGuardError: Error, Sendable, Equatable, LocalizedError {
     case monitoringUnavailable(reason: String)
     case storageFailure(underlying: String)
     case invalidConfiguration(String)
+    case folderNotAllowed(displayName: String, reason: String)
+    case folderAlreadyMonitored(displayName: String)
+    case unsupportedInDemoMode
 
     public var errorDescription: String? {
         switch self {
@@ -27,6 +30,12 @@ public enum FileGuardError: Error, Sendable, Equatable, LocalizedError {
             "FileGuard couldn't save its history."
         case .invalidConfiguration(let detail):
             "Invalid configuration: \(detail)"
+        case .folderNotAllowed(let name, let reason):
+            "“\(name)” can't be monitored: \(reason)"
+        case .folderAlreadyMonitored(let name):
+            "“\(name)” is already monitored, or overlaps a monitored folder."
+        case .unsupportedInDemoMode:
+            "This isn't available in demo mode."
         }
     }
 

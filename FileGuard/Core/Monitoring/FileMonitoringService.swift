@@ -1,43 +1,33 @@
 import Foundation
 
-/// Boundary of the FileMonitoringEngine. The real FSEvents implementation arrives in Phase 2;
-/// Phase 1 ships `InactiveMonitoringService` (live, does nothing) and `MockMonitoringService` (demo).
+/// Boundary of the FileMonitoringEngine (live: `MonitoringEngine`, demo: `MockMonitoringService`).
+///
+/// Persistence is the service's job: events are written to the `HistoryStore` by the service before they
+/// are broadcast. The streams below are notifications for the UI and may drop old values under load
+/// (bounded buffers) — they are never the system of record.
 public protocol FileMonitoringService: Sendable {
-    /// Status stream; replays the current status to each new subscriber.
+    /// Overall status; replays the current value to each new subscriber.
     func statusUpdates() -> AsyncStream<MonitoringStatus>
-    /// Normalized events as they are produced.
-    func events() -> AsyncStream<FileEvent>
+    /// Batches of normalized events, after they were stored.
+    func events() -> AsyncStream<[FileEvent]>
+    /// New or updated monitoring gaps (same `id` = update).
+    func gaps() -> AsyncStream<MonitoringGap>
+    /// Per-folder status; replays the latest list to each new subscriber.
+    func folderUpdates() -> AsyncStream<[FolderStatus]>
+
     func currentStatus() async -> MonitoringStatus
+    func folderStatuses() async -> [FolderStatus]
+    func recentGaps() async -> [MonitoringGap]
+
     func start() async
     func pause() async
     func resume() async
+    /// Safe shutdown: drains queued events and saves checkpoints.
     func stop() async
-}
 
-/// The live service before Phase 2: honest about not monitoring anything yet.
-public actor InactiveMonitoringService: FileMonitoringService {
-    private var status: MonitoringStatus = .notConfigured
-    private let statusBroadcast = Broadcast<MonitoringStatus>(replayLatest: true)
-    private let eventBroadcast = Broadcast<FileEvent>(replayLatest: false)
-
-    public init() {
-        statusBroadcast.send(.notConfigured)
-    }
-
-    public nonisolated func statusUpdates() -> AsyncStream<MonitoringStatus> { statusBroadcast.stream() }
-    public nonisolated func events() -> AsyncStream<FileEvent> { eventBroadcast.stream() }
-    public func currentStatus() -> MonitoringStatus { status }
-
-    public func start() {
-        Log.monitoring.info("Monitoring requested, but no folders are configured (engine arrives in Phase 2)")
-        set(.notConfigured)
-    }
-    public func pause() { set(.paused) }
-    public func resume() { set(.notConfigured) }
-    public func stop() { set(.stopped) }
-
-    private func set(_ s: MonitoringStatus) {
-        status = s
-        statusBroadcast.send(s)
-    }
+    /// Starts monitoring a folder the user selected. Throws `FileGuardError` if it is not allowed.
+    @discardableResult
+    func addFolder(at url: URL) async throws -> MonitoredFolder
+    /// Stops monitoring a folder and forgets its checkpoint. Recorded history is kept.
+    func removeFolder(id: MonitoredFolder.ID) async
 }

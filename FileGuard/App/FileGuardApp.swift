@@ -8,11 +8,19 @@ struct FileGuardApp: App {
     @State private var model: AppModel
 
     init() {
+        if ProcessInfo.processInfo.arguments.contains("--self-test") {
+            Task.detached {
+                let code = await SandboxSelfTest.run()
+                exit(code)
+            }
+        }
         let model = Self.compose()
         _model = State(initialValue: model)
         AppDelegate.model = model
         // Monitoring runs independently of whether the window is open.
-        Task { await model.start() }
+        if !ProcessInfo.processInfo.arguments.contains("--self-test") {
+            Task { await model.start() }
+        }
     }
 
     /// Builds the dependency graph. Falls back to a temporary data directory (and reports it) if
@@ -69,7 +77,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false   // keep running in the menu bar
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        Log.app.info("Terminating")
+    /// Safe shutdown: drain queued events and save checkpoints before quitting.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = MainActor.assumeIsolated({ AppDelegate.model }) else { return .terminateNow }
+        Task { @MainActor in
+            await model.shutdown()
+            Log.app.info("Terminating after safe shutdown")
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

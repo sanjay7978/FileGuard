@@ -37,15 +37,15 @@ public struct AppConfiguration: Sendable, Equatable {
 
     /// True when `url` is FileGuard's data directory or inside it — such paths must never be monitored.
     public func isInsideDataDirectory(_ url: URL) -> Bool {
-        let data = dataDirectory.standardizedFileURL.resolvingSymlinksInPath().path
-        let candidate = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let data = canonicalPath(dataDirectory)
+        let candidate = canonicalPath(url)
         return candidate == data || candidate.hasPrefix(data + "/")
     }
 
     /// True when monitoring `folder` would include FileGuard's own data directory.
     public func folderContainsDataDirectory(_ folder: URL) -> Bool {
-        let data = dataDirectory.standardizedFileURL.resolvingSymlinksInPath().path
-        let f = folder.standardizedFileURL.resolvingSymlinksInPath().path
+        let data = canonicalPath(dataDirectory)
+        let f = canonicalPath(folder)
         return data == f || data.hasPrefix(f == "/" ? "/" : f + "/")
     }
 }

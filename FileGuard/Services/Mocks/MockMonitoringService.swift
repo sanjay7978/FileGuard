@@ -10,22 +10,35 @@ public actor MockMonitoringService: FileMonitoringService {
 
     private var status: MonitoringStatus = .stopped
     private let statusBroadcast = Broadcast<MonitoringStatus>(replayLatest: true)
-    private let eventBroadcast = Broadcast<FileEvent>(replayLatest: false)
+    private let eventBroadcast = Broadcast<[FileEvent]>(replayLatest: false)
+    private let gapBroadcast = Broadcast<MonitoringGap>(replayLatest: false)
+    private let folderBroadcast = Broadcast<[FolderStatus]>(replayLatest: true)
+    private let history: any HistoryStore
     private let interval: Duration?
     private var ticker: Task<Void, Never>?
     private var counter = 0
+    private var gapList: [MonitoringGap] = []
     private let clock: @Sendable () -> Date
 
     /// - Parameter interval: emit a demo event this often while monitoring; nil = only on `emitDemoEvent()`.
-    public init(interval: Duration? = .seconds(4), clock: @escaping @Sendable () -> Date = Date.init) {
+    public init(history: any HistoryStore = InMemoryHistoryStore(capacity: 500), interval: Duration? = .seconds(4),
+                clock: @escaping @Sendable () -> Date = Date.init) {
+        self.history = history
         self.interval = interval
         self.clock = clock
         statusBroadcast.send(.stopped)
+        folderBroadcast.send([FolderStatus(folder: Self.demoFolder, state: .paused)])
     }
 
     public nonisolated func statusUpdates() -> AsyncStream<MonitoringStatus> { statusBroadcast.stream() }
-    public nonisolated func events() -> AsyncStream<FileEvent> { eventBroadcast.stream() }
+    public nonisolated func events() -> AsyncStream<[FileEvent]> { eventBroadcast.stream() }
+    public nonisolated func gaps() -> AsyncStream<MonitoringGap> { gapBroadcast.stream() }
+    public nonisolated func folderUpdates() -> AsyncStream<[FolderStatus]> { folderBroadcast.stream() }
     public func currentStatus() -> MonitoringStatus { status }
+    public func recentGaps() -> [MonitoringGap] { gapList.reversed() }
+    public func folderStatuses() -> [FolderStatus] {
+        [FolderStatus(folder: Self.demoFolder, state: status.isPaused ? .paused : .monitoring, trackedItemCount: 42)]
+    }
 
     public func start() {
         set(.monitoring(folderCount: 1))
@@ -35,6 +48,10 @@ public actor MockMonitoringService: FileMonitoringService {
     public func pause() {
         ticker?.cancel(); ticker = nil
         set(.paused)
+        let gap = MonitoringGap(folderID: Self.demoFolder.id, reason: .paused, detectedAt: clock(), startedAt: clock(),
+                                detail: "Demo data — monitoring paused.")
+        gapList.append(gap)
+        gapBroadcast.send(gap)
     }
 
     public func resume() { start() }
@@ -44,9 +61,12 @@ public actor MockMonitoringService: FileMonitoringService {
         set(.stopped)
     }
 
+    public func addFolder(at url: URL) throws -> MonitoredFolder { throw FileGuardError.unsupportedInDemoMode }
+    public func removeFolder(id: MonitoredFolder.ID) {}
+
     /// Emits the next scripted demo event (no-op unless monitoring). Returns it for tests.
     @discardableResult
-    public func emitDemoEvent() -> FileEvent? {
+    public func emitDemoEvent() async -> FileEvent? {
         guard case .monitoring = status else { return nil }
         let script: [(FileEventKind, Confidence, String, String?)] = [
             (.created, .observed, "Assignment.pdf", nil),
@@ -61,7 +81,8 @@ public actor MockMonitoringService: FileMonitoringService {
         let event = FileEvent(folderID: Self.demoFolder.id, kind: s.0, confidence: s.1, path: s.2, previousPath: s.3,
                               itemKind: .file, observedAt: clock(), notes: ["Demo data — not real activity"],
                               origin: .demo)
-        eventBroadcast.send(event)
+        try? await history.append([event])
+        eventBroadcast.send([event])
         return event
     }
 
@@ -79,5 +100,6 @@ public actor MockMonitoringService: FileMonitoringService {
     private func set(_ s: MonitoringStatus) {
         status = s
         statusBroadcast.send(s)
+        folderBroadcast.send(folderStatuses())
     }
 }

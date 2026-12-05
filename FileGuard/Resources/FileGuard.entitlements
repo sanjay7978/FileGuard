@@ -2,9 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Phase 1: App Sandbox only. No file, network, camera or other access is granted.
-	     Phase 2 adds files.user-selected.read-only + files.bookmarks.app-scope (ADR-0003). -->
+	<!-- Least privilege (ADR-0003). No network, no Full Disk Access, no write access to user files. -->
 	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Read-only access to folders the user explicitly picks in the system folder panel. -->
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+	<!-- Remember that access across launches (security-scoped bookmarks). -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 </dict>
 </plist>

@@ -19,7 +19,7 @@
 
 FileGuard watches **only the folders you choose**. It records what changes in them and rebuilds the story of each file: created, renamed, moved, modified, removed. It warns you when something unusual happens, like 500 files disappearing in 30 seconds, and it is **honest about what it doesn't know**.
 
-> ⚠️ **Early development.** FileGuard is not a usable app yet. Phase 0 (research and a monitoring proof of concept) and Phase 1 (the native app foundation) are complete; live folder monitoring arrives in Phase 2. Follow the [roadmap](ROADMAP.md).
+> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–2 are complete: research, the native app foundation, and a tested FSEvents monitoring engine. Persistent history (Phase 3) and the full interface (Phase 4) come next. Follow the [roadmap](ROADMAP.md).
 
 ## ✨ Why FileGuard?
 
@@ -75,11 +75,11 @@ Requires macOS 15+ and Swift 6 (Xcode **or** just the Command Line Tools: `xcode
 
 ```bash
 git clone https://github.com/sanjay7978/FileGuard.git && cd FileGuard
-scripts/test.sh            # 41 unit + integration tests (Swift Testing)
+scripts/test.sh            # 99 unit + real-FSEvents integration tests (Swift Testing)
 scripts/run.sh --demo      # build a sandboxed FileGuard.app and launch it with simulated data
 ```
 
-A shield icon appears in the menu bar. Everything shown in `--demo` mode is clearly labelled as simulated. Without `--demo`, the app honestly reports that no folders are monitored yet.
+A shield icon appears in the menu bar. Click **Add Folder…** to choose a folder to monitor (use a test folder, e.g. one made by `scripts/create-test-workspace.sh`). Everything in `--demo` mode is clearly labelled as simulated. See [what FileGuard can and can't detect](docs/MONITORING_ACCURACY.md).
 
 ## 🚀 Try the proof of concept
 
@@ -105,8 +105,9 @@ More detail is in [poc/README.md](poc/README.md).
 |---|---|---|
 | 0 | Research, feasibility and FSEvents proof of concept | ✅ Done |
 | 1 | App foundation (SwiftUI app, menu bar, tests) | ✅ Done |
-| 2 | Monitoring engine | 🔜 Next |
-| 3 | Persistent history (SQLite) | ⏳ |
+| 2 | Monitoring engine | ✅ Done |
+
+| 3 | Persistent history (SQLite) | 🔜 Next |
 | 4 | Native UI | ⏳ |
 | 5 | File investigation | ⏳ |
 | 6 | Anomaly detection (**first MVP**) | ⏳ |

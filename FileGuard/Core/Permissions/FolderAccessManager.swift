@@ -40,6 +40,16 @@ public struct FolderAccessManager: Sendable {
         }
     }
 
+    /// Begins long-lived security-scoped access (for as long as a folder is monitored). Balance with `stopAccessing`.
+    @discardableResult
+    public func startAccessing(_ url: URL) -> Bool {
+        securityScoped && url.startAccessingSecurityScopedResource()
+    }
+
+    public func stopAccessing(_ url: URL) {
+        if securityScoped { url.stopAccessingSecurityScopedResource() }
+    }
+
     /// Runs `body` while holding security-scoped access to `url`, always releasing it afterwards.
     public func withAccess<T>(to url: URL, _ body: (URL) throws -> T) rethrows -> T {
         let started = securityScoped && url.startAccessingSecurityScopedResource()
