@@ -57,6 +57,10 @@ App (SwiftPM, see ADR-0006; works with Command Line Tools only):
 - Separate deterministic unit tests from async filesystem integration tests; bounded timeouts.
 - Never weaken assertions, hide failures, or claim unexecuted tests passed.
 
+## Git conventions
+- Commits and PRs use the repository owner's identity only. **Do not add `Co-Authored-By: Claude` trailers or "Generated with Claude Code" lines** (owner's explicit instruction).
+- Never push or force-push without the owner's approval.
+
 ## Definition of done
 Builds; relevant tests executed and passing (results recorded); security/correctness reviewed; PROJECT_STATE.md and affected docs updated; phase acceptance criteria (spec §9) met — otherwise mark partial/blocked.
 
