@@ -2,70 +2,185 @@ import FileGuardCore
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
-    @State private var retentionDays = SettingsStore.defaultRetentionDays
+    var body: some View {
+        TabView {
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
+            HistorySettings().tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            PrivacySettings().tabItem { Label("Privacy", systemImage: "hand.raised") }
+            AdvancedSettings().tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
+        }
+        .frame(width: 520)
+    }
+}
+
+private struct GeneralSettings: View {
+    @Environment(AppModel.self) private var app
     @State private var showCount = true
-    @State private var notifications = true
-    @State private var confirmClear = false
-    @State private var maxMB = SettingsStore.defaultMaxDatabaseMegabytes
-    @State private var stats: DatabaseStatistics?
 
     var body: some View {
         Form {
-            Section("History") {
-                Stepper(value: $retentionDays, in: SettingsStore.retentionRange) {
-                    LabeledContent("Keep history for", value: "\(retentionDays) days")
+            Section("Monitoring") {
+                LabeledContent("Status") {
+                    Label(app.status.title, systemImage: app.status.symbolName).foregroundStyle(app.status.tint)
                 }
-                .onChange(of: retentionDays) { _, v in model.environment.settings.historyRetentionDays = v }
-
-                Stepper(value: $maxMB, in: SettingsStore.databaseSizeRange, step: 50) {
-                    LabeledContent("Maximum history size", value: "\(maxMB) MB")
-                }
-                .onChange(of: maxMB) { _, v in model.environment.settings.maxDatabaseMegabytes = v }
-
-                if let stats {
-                    LabeledContent("Stored", value: "\(stats.events) events · \(stats.records) files · \(ByteCountFormatter.string(fromByteCount: stats.bytes, countStyle: .file))")
-                }
-
-                Button("Clear History…", role: .destructive) { confirmClear = true }
-                    .confirmationDialog("Clear all recorded history?", isPresented: $confirmClear) {
-                        Button("Clear History", role: .destructive) { Task { await model.clearHistory() } }
-                    } message: {
-                        Text("This permanently deletes FileGuard's records (events, file histories, gaps). Your files are not touched.")
-                    }
+                Button(app.status.isPaused ? "Resume Monitoring" : "Pause Monitoring") { Task { await app.togglePause() } }
+                    .disabled(!app.canTogglePause)
+                LabeledContent("Folders", value: "\(app.folders.count)")
             }
-
-            Section("Menu Bar & Alerts") {
+            Section("Menu Bar") {
                 Toggle("Show recent activity count", isOn: $showCount)
-                    .onChange(of: showCount) { _, v in model.environment.settings.showActivityCountInMenuBar = v }
-                Toggle("Notifications (coming in a later phase)", isOn: $notifications)
-                    .onChange(of: notifications) { _, v in model.environment.settings.notificationsEnabled = v }
-                    .disabled(true)
+                    .onChange(of: showCount) { _, v in app.environment.settings.showActivityCountInMenuBar = v }
             }
-
-            Section("Privacy") {
-                LabeledContent("Data location") {
-                    Text(model.environment.configuration.dataDirectory.path)
-                        .font(.caption.monospaced()).textSelection(.enabled).lineLimit(2)
-                }
-                Text("FileGuard works offline. It records file names, paths and metadata — never file contents — and only for folders you choose.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
-            Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
-                LabeledContent("Mode", value: model.isDemo ? "Demo (simulated data)" : "Live")
+            Section {
+                LabeledContent("Open at login") { ComingLaterBadge(phase: 9) }
+                LabeledContent("Notifications") { ComingLaterBadge(phase: 6) }
+            } header: {
+                Text("Coming later")
+            } footer: {
+                Text("These options aren't available yet and have no effect.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .onAppear {
-            let s = model.environment.settings
-            retentionDays = s.historyRetentionDays
-            showCount = s.showActivityCountInMenuBar
-            notifications = s.notificationsEnabled
-            maxMB = s.maxDatabaseMegabytes
+        .onAppear { showCount = app.environment.settings.showActivityCountInMenuBar }
+    }
+}
+
+private struct HistorySettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var retentionDays = SettingsStore.defaultRetentionDays
+    @State private var maxMB = SettingsStore.defaultMaxDatabaseMegabytes
+    @State private var stats: DatabaseStatistics?
+    @State private var confirmClear = false
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Keep history for", selection: $retentionDays) {
+                    ForEach([7, 30, 90, 180, 365, 730], id: \.self) { Text(label(days: $0)).tag($0) }
+                    if ![7, 30, 90, 180, 365, 730].contains(retentionDays) { Text(label(days: retentionDays)).tag(retentionDays) }
+                }
+                .onChange(of: retentionDays) { _, v in app.environment.settings.historyRetentionDays = v }
+                Stepper(value: $maxMB, in: SettingsStore.databaseSizeRange, step: 50) {
+                    LabeledContent("Maximum size", value: "\(maxMB) MB")
+                }
+                .onChange(of: maxMB) { _, v in app.environment.settings.maxDatabaseMegabytes = v }
+            } header: {
+                Text("Retention")
+            } footer: {
+                Text("Older changes are removed automatically about once an hour. Files that still exist are never forgotten.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Stored") {
+                if let s = stats {
+                    LabeledContent("Changes", value: "\(s.events)")
+                    LabeledContent("Files known", value: "\(s.records) (\(s.presentRecords) present)")
+                    LabeledContent("Monitoring gaps", value: "\(s.gaps)")
+                    LabeledContent("Size on disk", value: Fmt.bytes(s.bytes))
+                    if s.pendingWrites > 0 {
+                        LabeledContent("Waiting to be saved", value: "\(s.pendingWrites)").foregroundStyle(.orange)
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            Section {
+                Button("Clear History…", role: .destructive) { confirmClear = true }
+                    .confirmationDialog("Clear all recorded history?", isPresented: $confirmClear) {
+                        Button("Clear History", role: .destructive) {
+                            Task { await app.clearHistory(); stats = try? await app.database.statistics() }
+                        }
+                    } message: {
+                        Text("This permanently deletes FileGuard's records — changes, file histories and gaps. Monitoring continues. Your files are not touched.")
+                    }
+            }
         }
-        .task { stats = try? await model.environment.database?.statistics() }
+        .formStyle(.grouped)
+        .onAppear {
+            retentionDays = app.environment.settings.historyRetentionDays
+            maxMB = app.environment.settings.maxDatabaseMegabytes
+        }
+        .task(id: app.dataVersion) { stats = try? await app.database.statistics() }
+    }
+
+    private func label(days: Int) -> String {
+        switch days {
+        case 7: "1 week"
+        case 30: "1 month"
+        case 365: "1 year"
+        case 730: "2 years"
+        default: "\(days) days"
+        }
+    }
+}
+
+private struct PrivacySettings: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Form {
+            Section("What FileGuard records") {
+                Label("File and folder names, locations, sizes and change times", systemImage: "checkmark.circle").foregroundStyle(.green)
+                Label("Only inside folders you chose", systemImage: "checkmark.circle").foregroundStyle(.green)
+                Label("Never file contents", systemImage: "xmark.circle").foregroundStyle(.secondary)
+                Label("Never sent anywhere — FileGuard has no network access", systemImage: "xmark.circle").foregroundStyle(.secondary)
+            }
+            Section("Where it's stored") {
+                LabeledContent("Data folder") {
+                    Text(app.environment.configuration.dataDirectory.path)
+                        .font(.caption.monospaced()).textSelection(.enabled).lineLimit(3)
+                }
+                Text("Readable only by your user account.").font(.caption).foregroundStyle(.secondary)
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([app.environment.configuration.dataDirectory])
+                }
+                .disabled(app.isDemo)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct AdvancedSettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var integrity: String?
+    @State private var maintenance: String?
+    @State private var busy = false
+
+    var body: some View {
+        Form {
+            Section("Database") {
+                HStack {
+                    Button("Check Integrity") { run {
+                        let problems = try await app.database.integrityProblems()
+                        integrity = problems.isEmpty ? "No problems found." : problems.prefix(5).joined(separator: "\n")
+                    } }
+                    if let integrity { Text(integrity).font(.caption).foregroundStyle(.secondary) }
+                }
+                HStack {
+                    Button("Apply Retention Now") { run {
+                        let r = try await app.database.applyRetention(app.environment.settings.retentionPolicy)
+                        try await app.database.maintenance()
+                        maintenance = "Removed \(r.eventsDeleted + r.eventsDeletedForSize) old change(s); \(Fmt.bytes(r.bytesAfter)) used."
+                    } }
+                    if let maintenance { Text(maintenance).font(.caption).foregroundStyle(.secondary) }
+                }
+                if busy { ProgressView().controlSize(.small) }
+            }
+            Section("About") {
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
+                LabeledContent("Mode", value: app.isDemo ? "Demo (simulated data, not saved)" : "Live")
+                LabeledContent("Schema") { Text("SQLite, zero third-party dependencies").foregroundStyle(.secondary) }
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(busy)
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            do { try await work() } catch { app.lastError = .storageFailure(underlying: String(describing: error)) }
+            busy = false
+        }
     }
 }

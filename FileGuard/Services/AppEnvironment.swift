@@ -9,15 +9,18 @@ public struct AppEnvironment: Sendable {
     public let history: any HistoryStore
     public let settings: SettingsStore
     public let folderAccess: FolderAccessManager
-    /// The SQLite database (live mode only).
-    public let database: FileGuardDatabase?
+    /// The SQLite database (on disk in live mode; in memory, seeded with labelled demo data, in demo mode).
+    public let database: FileGuardDatabase
+    /// Demo mode: seed `database` with demo history at start.
+    public let seedDemoHistory: Bool
     /// A problem found while composing the environment (e.g. database recovered or unavailable).
     public let startupIssue: FileGuardError?
 
     public init(configuration: AppConfiguration, monitoring: any FileMonitoringService, history: any HistoryStore,
-                settings: SettingsStore, folderAccess: FolderAccessManager, database: FileGuardDatabase? = nil,
-                startupIssue: FileGuardError? = nil) {
+                settings: SettingsStore, folderAccess: FolderAccessManager, database: FileGuardDatabase,
+                startupIssue: FileGuardError? = nil, seedDemoHistory: Bool = false) {
         self.database = database
+        self.seedDemoHistory = seedDemoHistory
         self.startupIssue = startupIssue
         self.configuration = configuration
         self.monitoring = monitoring
@@ -50,12 +53,13 @@ public struct AppEnvironment: Sendable {
                               settings: settings, folderAccess: folderAccess, database: database, startupIssue: issue)
     }
 
-    /// Demo services: scripted, clearly labelled mock data.
+    /// Demo services: scripted, clearly labelled mock data in an in-memory database (never written to disk).
     public static func demo(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),
-                            interval: Duration? = .seconds(4)) -> AppEnvironment {
-        let history = InMemoryHistoryStore(capacity: 500)
-        return AppEnvironment(configuration: configuration, monitoring: MockMonitoringService(history: history, interval: interval),
-                              history: history, settings: settings, folderAccess: FolderAccessManager())
+                            interval: Duration? = .seconds(4), seedHistory: Bool = true) -> AppEnvironment {
+        let database = try! FileGuardDatabase.inMemory()   // static schema: only fails on programmer error
+        return AppEnvironment(configuration: configuration, monitoring: MockMonitoringService(history: database, interval: interval),
+                              history: database, settings: settings, folderAccess: FolderAccessManager(),
+                              database: database, seedDemoHistory: seedHistory)
     }
 
     public static func make(configuration: AppConfiguration, settings: SettingsStore = SettingsStore()) -> AppEnvironment {

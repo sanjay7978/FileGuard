@@ -2,37 +2,89 @@ import FileGuardCore
 import Foundation
 import Observation
 
-/// UI-facing state for the whole app. Lives on the main actor; all heavy work stays in services.
+/// Sidebar destinations. Unimplemented ones are listed separately and clearly labelled.
+enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
+    case dashboard, activity, search, folders
+    case incidents, recovery, developer
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dashboard: "Dashboard"
+        case .activity: "Activity"
+        case .search: "Find a File"
+        case .folders: "Folders"
+        case .incidents: "Incidents"
+        case .recovery: "Recovery"
+        case .developer: "Developer Sessions"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dashboard: "gauge.with.dots.needle.33percent"
+        case .activity: "list.bullet.rectangle"
+        case .search: "magnifyingglass"
+        case .folders: "folder"
+        case .incidents: "exclamationmark.shield"
+        case .recovery: "arrow.uturn.backward.circle"
+        case .developer: "hammer"
+        }
+    }
+
+    /// The roadmap phase that delivers a not-yet-available screen.
+    var plannedPhase: Int? {
+        switch self {
+        case .incidents: 6
+        case .recovery: 7
+        case .developer: 8
+        default: nil
+        }
+    }
+
+    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders]
+    static let comingLater: [SidebarItem] = [.incidents, .recovery, .developer]
+}
+
+/// UI-facing state for the whole app. Lives on the main actor; queries run in the database actor.
 /// The model never writes history: services persist events before notifying (see FileMonitoringService).
 @MainActor
 @Observable
 final class AppModel {
     let environment: AppEnvironment
     private(set) var status: MonitoringStatus = .starting
-    /// Newest first, bounded.
+    /// Newest first, bounded (live feed for the menu bar and dashboard).
     private(set) var recentEvents: [FileEvent] = []
     private(set) var totalEventCount = 0
     private(set) var folders: [FolderStatus] = []
     /// Newest first, bounded.
     private(set) var gaps: [MonitoringGap] = []
+    /// Incremented whenever new events are stored; screens re-query (debounced) when it changes.
+    private(set) var dataVersion = 0
     var lastError: FileGuardError?
     let startupError: FileGuardError?
 
+    // Navigation
+    var selection: SidebarItem? = .dashboard
+    /// File record shown in the details inspector.
+    var inspectedRecordID: Int64?
+    var showInspector = false
+    var showOnboarding = false
+    /// Text pushed into Find a File from elsewhere (menu bar, keyboard shortcut).
+    var pendingSearchText: String?
+
     static let recentLimit = 50
-    static let gapLimit = 50
+    static let gapLimit = 100
     private var subscriptions: [Task<Void, Never>] = []
     private var started = false
-
-    /// Current search (historical filename search).
-    var searchText = ""
-    private(set) var searchResults: [FileSearchResult] = []
-    private var searchTask: Task<Void, Never>?
 
     init(environment: AppEnvironment, startupError: FileGuardError? = nil) {
         self.environment = environment
         self.startupError = startupError ?? environment.startupIssue
     }
 
+    var database: FileGuardDatabase { environment.database }
     var isDemo: Bool { environment.isDemo }
     var canTogglePause: Bool {
         switch status {
@@ -40,9 +92,12 @@ final class AppModel {
         default: false
         }
     }
-    var openGapCount: Int { gaps.filter { $0.endedAt == nil && $0.reason != .inaccessibleItems }.count }
+    var openGaps: [MonitoringGap] { gaps.filter { $0.startedAt != nil && $0.endedAt == nil && $0.reason != .inaccessibleItems } }
+    var unavailableFolders: [FolderStatus] {
+        folders.filter { if case .unavailable = $0.state { return true }; return false }
+    }
 
-    /// Idempotent. Subscribes to service streams, then starts monitoring.
+    /// Idempotent. Subscribes to service streams, loads persisted history, then starts monitoring.
     func start() async {
         guard !started else { return }
         started = true
@@ -56,8 +111,10 @@ final class AppModel {
         subscriptions.append(Task { [weak self] in for await batch in eventStream { self?.record(batch) } })
         subscriptions.append(Task { [weak self] in for await g in gapStream { self?.record(g) } })
         subscriptions.append(Task { [weak self] in for await f in folderStream { self?.folders = f } })
+        if environment.seedDemoHistory { try? await DemoData.seed(database) }
         await loadPersistedHistory()
         await m.start()
+        if !isDemo && !environment.settings.hasCompletedOnboarding && folders.isEmpty { showOnboarding = true }
     }
 
     func togglePause() async {
@@ -74,37 +131,52 @@ final class AppModel {
         }
     }
 
+    func relinkFolder(_ id: MonitoredFolder.ID, to url: URL) async {
+        do {
+            try await environment.monitoring.relinkFolder(id: id, to: url)
+        } catch let e as FileGuardError {
+            lastError = e
+        } catch {
+            lastError = .monitoringUnavailable(reason: String(describing: error))
+        }
+    }
+
     func removeFolder(_ id: MonitoredFolder.ID) async {
         await environment.monitoring.removeFolder(id: id)
     }
 
-    /// Shows what was recorded in earlier sessions (history now survives restarts).
+    func completeOnboarding() {
+        environment.settings.hasCompletedOnboarding = true
+        showOnboarding = false
+    }
+
+    /// Shows what was recorded in earlier sessions (history survives restarts).
     func loadPersistedHistory() async {
         do {
             recentEvents = try await environment.history.recentEvents(limit: Self.recentLimit, offset: 0)
             totalEventCount = try await environment.history.count()
-            if let db = environment.database {
-                gaps = Array(try await db.recentGaps(limit: Self.gapLimit))
-            }
+            gaps = try await database.recentGaps(limit: Self.gapLimit)
+            dataVersion += 1
         } catch {
             lastError = .storageFailure(underlying: String(describing: error))
         }
     }
 
-    /// Debounced search by current or previous filename.
-    func search(_ text: String) {
-        searchText = text
-        searchTask?.cancel()
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { searchResults = []; return }
-        let history = environment.history
-        searchTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
-            let results = (try? await history.searchFiles(FileSearchQuery(text: trimmed, limit: 50))) ?? []
-            guard !Task.isCancelled else { return }
-            self?.searchResults = results
+    func inspect(_ event: FileEvent) async {
+        if let id = try? await database.recordID(forEvent: event.id) {
+            inspectedRecordID = id
+            showInspector = true
         }
+    }
+
+    func inspect(recordID: Int64) {
+        inspectedRecordID = recordID
+        showInspector = true
+    }
+
+    func find(_ text: String? = nil) {
+        selection = .search
+        pendingSearchText = text
     }
 
     func clearHistory() async {
@@ -112,8 +184,9 @@ final class AppModel {
             try await environment.history.removeAll()
             recentEvents = []
             totalEventCount = 0
-            searchResults = []
             gaps = []
+            inspectedRecordID = nil
+            dataVersion += 1
             Log.app.notice("History cleared by user")
         } catch {
             lastError = .storageFailure(underlying: String(describing: error))
@@ -126,11 +199,18 @@ final class AppModel {
         subscriptions = []
     }
 
+    func folderName(_ id: MonitoredFolder.ID) -> String {
+        folders.first { $0.folder.id == id }?.folder.displayName ?? (id == MockMonitoringService.demoFolder.id ? "Demo Folder" : "Removed folder")
+    }
+
+    func folderStatus(_ id: MonitoredFolder.ID) -> FolderStatus? { folders.first { $0.folder.id == id } }
+
     private func record(_ batch: [FileEvent]) {
         guard !batch.isEmpty else { return }
         recentEvents.insert(contentsOf: batch.reversed(), at: 0)
         if recentEvents.count > Self.recentLimit { recentEvents.removeLast(recentEvents.count - Self.recentLimit) }
         totalEventCount += batch.count
+        dataVersion += 1
     }
 
     private func record(_ gap: MonitoringGap) {

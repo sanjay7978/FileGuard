@@ -10,7 +10,7 @@ struct AppModelTests {
         let suite = "fileguard.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let config = AppConfiguration(dataDirectory: URL(fileURLWithPath: "/tmp/fg-model-test"), demoMode: demo)
-        let env = demo ? AppEnvironment.demo(configuration: config, settings: SettingsStore(defaults: defaults), interval: nil)
+        let env = demo ? AppEnvironment.demo(configuration: config, settings: SettingsStore(defaults: defaults), interval: nil, seedHistory: false)
                        : AppEnvironment.live(configuration: config, settings: SettingsStore(defaults: defaults))
         return (AppModel(environment: env), defaults, suite)
     }

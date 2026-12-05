@@ -64,12 +64,14 @@ public struct EventQuery: Sendable, Hashable {
     /// File extension without the dot, e.g. "pdf".
     public var fileExtension: String?
     public var recordID: Int64?
+    public var confidences: Set<Confidence>?
     public var limit: Int
     public var offset: Int
 
     public init(text: String? = nil, folderID: MonitoredFolder.ID? = nil, kinds: Set<FileEventKind>? = nil,
                 from: Date? = nil, to: Date? = nil, fileExtension: String? = nil, recordID: Int64? = nil,
-                limit: Int = 100, offset: Int = 0) {
+                confidences: Set<Confidence>? = nil, limit: Int = 100, offset: Int = 0) {
+        self.confidences = confidences
         self.text = text
         self.folderID = folderID
         self.kinds = kinds
@@ -83,6 +85,22 @@ public struct EventQuery: Sendable, Hashable {
 }
 
 /// How much history to keep.
+/// Events per time bucket and kind (dashboard chart).
+public struct ActivityBucket: Sendable, Hashable, Identifiable {
+    public let start: Date
+    public let kind: FileEventKind
+    public let count: Int
+    public var id: String { "\(start.timeIntervalSince1970)-\(kind.rawValue)" }
+}
+
+/// Headline numbers for the dashboard.
+public struct ActivitySummary: Sendable, Hashable {
+    public let eventsInWindow: Int
+    public let removalsInWindow: Int
+    public let presentFiles: Int
+    public let openGaps: Int
+}
+
 public struct RetentionPolicy: Sendable, Hashable {
     public var maxAgeDays: Int
     /// Approximate upper bound for the database file, in bytes.

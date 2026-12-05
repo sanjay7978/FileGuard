@@ -11,6 +11,7 @@ public final class SettingsStore: @unchecked Sendable {
         case showActivityCountInMenuBar
         case notificationsEnabled
         case maxDatabaseMegabytes
+        case hasCompletedOnboarding
     }
 
     public static let defaultRetentionDays = 90
@@ -49,6 +50,12 @@ public final class SettingsStore: @unchecked Sendable {
     public var maxDatabaseMegabytes: Int {
         get { min(max(defaults.integer(forKey: Key.maxDatabaseMegabytes.rawValue), Self.databaseSizeRange.lowerBound), Self.databaseSizeRange.upperBound) }
         set { defaults.set(min(max(newValue, Self.databaseSizeRange.lowerBound), Self.databaseSizeRange.upperBound), forKey: Key.maxDatabaseMegabytes.rawValue) }
+    }
+
+    /// First-run onboarding shown (and dismissed) once.
+    public var hasCompletedOnboarding: Bool {
+        get { defaults.bool(forKey: Key.hasCompletedOnboarding.rawValue) }
+        set { defaults.set(newValue, forKey: Key.hasCompletedOnboarding.rawValue) }
     }
 
     public var retentionPolicy: RetentionPolicy {

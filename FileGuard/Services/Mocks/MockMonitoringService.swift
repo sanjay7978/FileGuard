@@ -40,7 +40,8 @@ public actor MockMonitoringService: FileMonitoringService {
         [FolderStatus(folder: Self.demoFolder, state: status.isPaused ? .paused : .monitoring, trackedItemCount: 42)]
     }
 
-    public func start() {
+    public func start() async {
+        if let db = history as? FileGuardDatabase { try? await db.upsertFolder(Self.demoFolder) }
         set(.monitoring(folderCount: 1))
         startTicker()
     }
@@ -54,7 +55,7 @@ public actor MockMonitoringService: FileMonitoringService {
         gapBroadcast.send(gap)
     }
 
-    public func resume() { start() }
+    public func resume() async { await start() }
 
     public func stop() {
         ticker?.cancel(); ticker = nil
@@ -62,6 +63,7 @@ public actor MockMonitoringService: FileMonitoringService {
     }
 
     public func addFolder(at url: URL) throws -> MonitoredFolder { throw FileGuardError.unsupportedInDemoMode }
+    public func relinkFolder(id: MonitoredFolder.ID, to url: URL) throws { throw FileGuardError.unsupportedInDemoMode }
     public func removeFolder(id: MonitoredFolder.ID) {}
 
     /// Emits the next scripted demo event (no-op unless monitoring). Returns it for tests.

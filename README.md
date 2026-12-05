@@ -19,7 +19,16 @@
 
 FileGuard watches **only the folders you choose**. It records what changes in them and rebuilds the story of each file: created, renamed, moved, modified, removed. It warns you when something unusual happens, like 500 files disappearing in 30 seconds, and it is **honest about what it doesn't know**.
 
-> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–3 are complete: research, the native app foundation, a tested FSEvents monitoring engine, and a persistent SQLite history with search by current or former filename. The full interface (Phase 4) comes next. Follow the [roadmap](ROADMAP.md).
+> ⚠️ **Early development.** FileGuard is not a usable app yet. Phases 0–4 are complete: research, the app foundation, a tested FSEvents monitoring engine, a persistent SQLite history, and the native interface. Incident detection (Phase 6) is next on the way to the first MVP. Follow the [roadmap](ROADMAP.md).
+
+## 📸 Screenshots
+<p align="center">
+  <img src="docs/screenshots/dashboard-dark.jpg" width="49%" alt="Dashboard (dark)"/>
+  <img src="docs/screenshots/dashboard-light.jpg" width="49%" alt="Dashboard (light)"/>
+  <img src="docs/screenshots/search-dark.jpg" width="49%" alt="Find a file by a former name"/>
+  <img src="docs/screenshots/file-details-dark.jpg" width="49%" alt="File history inspector"/>
+</p>
+<p align="center"><sub>Shown in demo mode: every item is simulated and labelled <b>DEMO</b>.</sub></p>
 
 ## ✨ Why FileGuard?
 
@@ -76,7 +85,7 @@ Requires macOS 15+ and Swift 6 (Xcode **or** just the Command Line Tools: `xcode
 
 ```bash
 git clone https://github.com/sanjay7978/FileGuard.git && cd FileGuard
-scripts/test.sh            # 126 unit, integration and benchmark tests (Swift Testing)
+scripts/test.sh            # 138 unit, integration and benchmark tests (Swift Testing)
 scripts/run.sh --demo      # build a sandboxed FileGuard.app and launch it with simulated data
 ```
 
@@ -109,8 +118,8 @@ More detail is in [poc/README.md](poc/README.md).
 | 2 | Monitoring engine | ✅ Done |
 
 | 3 | Persistent history (SQLite) | ✅ Done |
-| 4 | Native UI | 🔜 Next |
-| 5 | File investigation | ⏳ |
+| 4 | Native UI | ✅ Done |
+| 5 | File investigation | 🔜 Next |
 | 6 | Anomaly detection (**first MVP**) | ⏳ |
 | 7 | Safe recovery and optional versioning | ⏳ |
 | 8 | Developer sessions and cloud diagnostics | ⏳ |

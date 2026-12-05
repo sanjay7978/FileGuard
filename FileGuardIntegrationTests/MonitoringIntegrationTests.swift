@@ -387,3 +387,30 @@ struct MonitoringEngineIntegrationTests {
     }
 }
 
+
+@Suite("MonitoringEngine relink", .serialized)
+struct MonitoringEngineRelinkTests {
+    @Test func relinkRestoresMonitoringOfAFolderThatCameBack() async throws {
+        let ws = try TemporaryWorkspace()
+        let config = AppConfiguration(dataDirectory: ws.url.appendingPathComponent("AppData", isDirectory: true), demoMode: false)
+        let db = try FileGuardDatabase.open(at: config.databaseURL)
+        var o = MonitoringEngine.Options()
+        o.monitor.latency = 0.05; o.monitor.retryInterval = .seconds(3600); o.firstMaintenanceDelay = .seconds(3600)
+        let engine = MonitoringEngine(configuration: config, database: db, access: FolderAccessManager(securityScoped: false), options: o)
+        await engine.start()
+        let watched = ws.url.appendingPathComponent("Watched", isDirectory: true)
+        try FileManager.default.createDirectory(at: watched, withIntermediateDirectories: true)
+        let f = try await engine.addFolder(at: watched)
+        #expect(await waitUntil { await engine.currentStatus() == .monitoring(folderCount: 1) })
+        let aside = ws.url.appendingPathComponent("Aside")
+        try FileManager.default.moveItem(at: watched, to: aside)
+        #expect(await waitUntil { if case .degraded = await engine.currentStatus() { return true }; return false })
+        try FileManager.default.moveItem(at: aside, to: watched)
+        try await engine.relinkFolder(id: f.id, to: watched)        // user chose the folder again
+        #expect(await waitUntil { await engine.currentStatus() == .monitoring(folderCount: 1) })
+        #expect(await engine.folderStatuses().map(\.folder.id) == [f.id])   // same folder, history continues
+        try Data("x".utf8).write(to: watched.appendingPathComponent("after-relink.txt"))
+        #expect(await waitUntil { ((try? await db.searchFiles(FileSearchQuery(text: "after-relink"))) ?? []).count == 1 })
+        await engine.stop()
+    }
+}

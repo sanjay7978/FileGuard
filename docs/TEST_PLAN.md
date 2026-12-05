@@ -27,7 +27,14 @@
 - **Benchmark (1):** 100,000 events (see docs/DATABASE.md); asserts sub-second queries.
 - All Phase 2 monitoring tests now run against the real SQLite backend.
 
-## Unit tests (Phase 4+, deterministic)
+## Phase 4 (executed)
+`scripts/test.sh` → **138 tests in 22 suites, all passing; 3 consecutive runs.** New:
+- **Interface models (12):** histogram and summary queries; event → record lookup and confidence filter; Activity filter → query mapping (custom range swap, uncertain only); Activity pagination 200/400/450 with no duplicates, live reload keeps rows, kind filter; Search finds former names; File details (previous names, timeline, weakest confidence, "can't verify" when not monitored, verified absent/present on disk); Dashboard model; sidebar marks unbuilt screens with phases; demo data always labelled; onboarding on first live run, Find and Inspect navigation; demo mode never shows onboarding.
+- **Engine relink (1, real FSEvents):** a folder that became unavailable is re-granted and monitoring resumes with the same folder ID.
+- **Manual visual verification (real app, demo mode, via screenshots):** dashboard (dark and light), Activity table (live inserts keep uniform rows), Find a File (former names, removed files), file-details inspector (opened by keyboard: Tab + ↓), Folders. Found and fixed: window content overflowing under the title bar; overlapping live-inserted rows; floating search header in the empty state; truncated columns. Not captured: the Settings window (macOS returned no image while it was on another Space) and the Coming Later screens (sidebar clicks didn't reach the off-Space window; covered by view logic and a test).
+- **Not possible without Xcode:** XCUITest UI automation, VoiceOver audit with Accessibility Inspector.
+
+## Unit tests (Phase 5+, deterministic)
 - Normalizer: synthetic raw batches + fake stat results → expected normalized events (port S01–S28 as table-driven tests that don't depend on timing).
 - Identity matching: hard links, ambiguous candidates, inode reuse, case-only rename, NFC/NFD.
 - Checkpoint validation: UUID mismatch, IDs wrapped, `RootChanged`.

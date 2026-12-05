@@ -77,7 +77,7 @@ Sandboxed, with `user-selected.read-only` + app-scoped bookmarks. No Full Disk A
 | PermissionManager | `FolderAccessManager` (security-scoped bookmarks) | Entitlements added in Phase 2 |
 | SettingsManager | `SettingsStore` (UserDefaults, injectable suite) | |
 | DiagnosticsManager | `Log` (OSLog categories) | Paths are always `.private` |
-| NativeUserInterface | `FileGuardApp`, `AppModel`, `MenuBarContent`, `DashboardView`, `SettingsView` | |
+| NativeUserInterface | `MainWindow` (split view + inspector), `DashboardView`, `ActivityView`, `SearchView`, `FileDetailView`, `FoldersView`, `ComingLaterView`, `OnboardingView`, tabbed `SettingsView`, `MenuBarContent`, `AppCommands`; per-screen view models | Phase 4, ADR-0011 |
 | Diagnostics | `FileGuard --self-test` (in-sandbox FSEvents and bookmark check) | Phase 2 |
 | Mocks | `MockMonitoringService` | Every event has `origin == .demo`, with a banner and DEMO badges in the UI |
 | Composition root | `AppEnvironment.live / .demo / .make` | `--demo` launch argument selects demo services |
@@ -119,3 +119,16 @@ Rules: see ADR-0007 (ingestion, checkpoints, startup race, realpath) and ADR-000
 - One `FileGuardDatabase` actor owns one SQLite connection (WAL). All writes are transactional; reads are fast enough to share it (docs/DATABASE.md).
 - The engine persists folders, the pause flag, gaps and checkpoints in the same database, plus events and records.
 - `AppEnvironment.live` opens the database. A damaged file is recovered (UI banner). If the database can't be opened at all, it falls back to an in-memory database and warns that nothing will persist.
+
+## Phase 4 user interface (as built)
+```
+FileGuardApp ── Window "main": MainWindow
+   ├─ Sidebar: Dashboard · Activity · Find a File · Folders │ Coming Later: Incidents (P6) · Recovery (P7) · Developer (P8)
+   ├─ Detail: BannerStack (demo / startup error / unavailable folders with "Choose Again…") + selected screen
+   └─ Inspector: FileDetailView (verified location, previous names, timeline + evidence, completeness, recovery)
+   ├─ MenuBarExtra: status, activity count, gaps, incidents (not yet), Find, Dashboard, Pause, Settings, Quit
+   └─ Settings: General · History · Privacy · Advanced
+AppModel (@MainActor): live status/folders/gaps/recent events from service streams; dataVersion → screens re-query (debounced)
+Screen view models → FileGuardDatabase queries: summary, activityHistogram, events(matching:), searchFiles, record/paths/history, gaps(overlapping:)
+```
+Screenshots: docs/screenshots/. Design decisions and layout rules: ADR-0011.

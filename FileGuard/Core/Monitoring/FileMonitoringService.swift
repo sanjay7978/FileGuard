@@ -30,4 +30,6 @@ public protocol FileMonitoringService: Sendable {
     func addFolder(at url: URL) async throws -> MonitoredFolder
     /// Stops monitoring a folder and forgets its checkpoint. Recorded history is kept.
     func removeFolder(id: MonitoredFolder.ID) async
+    /// Re-grants access to a folder whose permission was lost (user picked it again). History continues.
+    func relinkFolder(id: MonitoredFolder.ID, to url: URL) async throws
 }

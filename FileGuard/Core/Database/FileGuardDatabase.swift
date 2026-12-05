@@ -330,6 +330,10 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
             clauses.append("kind IN (\(Array(repeating: "?", count: kinds.count).joined(separator: ",")))")
             args += kinds.map(\.rawValue).sorted()
         }
+        if let c = q.confidences, !c.isEmpty {
+            clauses.append("confidence IN (\(Array(repeating: "?", count: c.count).joined(separator: ",")))")
+            args += c.map(\.rawValue).sorted()
+        }
         if let t = q.text?.trimmingCharacters(in: .whitespaces), !t.isEmpty {
             let pat = "%" + Self.escapeLike(t) + "%"
             clauses.append("(path LIKE ? ESCAPE '\\' OR previous_path LIKE ? ESCAPE '\\')")
@@ -348,6 +352,39 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     /// A record's events in chronological order (its "story").
     public func history(ofRecord id: Int64) throws -> [FileEvent] {
         try db.rows("SELECT \(Self.eventColumns) FROM file_events WHERE record_id = ? ORDER BY observed_at, id", [id], Self.event)
+    }
+
+    /// Events per `bucket`-second interval and kind since `since` (for charts).
+    public func activityHistogram(since: Date, bucket: TimeInterval, folderID: MonitoredFolder.ID? = nil) throws -> [ActivityBucket] {
+        let b = max(60, bucket)
+        var sql = "SELECT CAST(observed_at / ? AS INTEGER) AS slot, kind, count(*) FROM file_events WHERE observed_at >= ?"
+        var args: [SQLBindable] = [b, since]
+        if let f = folderID { sql += " AND folder_id = ?"; args.append(f) }
+        sql += " GROUP BY slot, kind ORDER BY slot"
+        return try db.rows(sql, args) { r in
+            ActivityBucket(start: Date(timeIntervalSince1970: Double(r.int64(0)) * b),
+                           kind: FileEventKind(rawValue: r.string(1)) ?? .transient, count: r.int(2))
+        }
+    }
+
+    public func summary(since: Date) throws -> ActivitySummary {
+        ActivitySummary(
+            eventsInWindow: Int(try db.scalarInt("SELECT count(*) FROM file_events WHERE observed_at >= ?", [since])),
+            removalsInWindow: Int(try db.scalarInt("SELECT count(*) FROM file_events WHERE observed_at >= ? AND kind = 'removed'", [since])),
+            presentFiles: Int(try db.scalarInt("SELECT count(*) FROM file_records WHERE status = 'present' AND (item_kind IS NULL OR item_kind != 'directory')")),
+            openGaps: Int(try db.scalarInt("SELECT count(*) FROM monitoring_gaps WHERE started_at IS NOT NULL AND ended_at IS NULL AND reason != 'inaccessible-items'")))
+    }
+
+    /// The file record an event belongs to (nil for transient events or after retention).
+    public func recordID(forEvent id: UUID) throws -> Int64? {
+        try db.first("SELECT record_id FROM file_events WHERE uuid = ?", [id]) { $0.optionalInt64(0) } ?? nil
+    }
+
+    /// Gaps of one folder that overlap [from, to] (to judge how complete a file's history is).
+    public func gaps(folderID: MonitoredFolder.ID, overlapping from: Date, _ to: Date) throws -> [MonitoringGap] {
+        try recentGaps(limit: 10_000).filter { g in
+            g.folderID == folderID && (g.startedAt ?? g.detectedAt) <= to && (g.endedAt ?? g.detectedAt) >= from
+        }
     }
 
     // MARK: - Records & search

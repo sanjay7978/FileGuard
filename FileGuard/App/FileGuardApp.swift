@@ -43,11 +43,12 @@ struct FileGuardApp: App {
 
     var body: some Scene {
         Window("FileGuard", id: WindowID.main) {
-            DashboardView()
+            MainWindow()
                 .environment(model)
-                .frame(minWidth: 640, minHeight: 440)
         }
-        .defaultSize(width: 860, height: 600)
+        .defaultSize(width: 1180, height: 760)
+        .windowResizability(.contentMinSize)
+        .commands { AppCommands(model: model) }
 
         MenuBarExtra {
             MenuBarContent()
@@ -65,6 +66,37 @@ struct FileGuardApp: App {
     }
 }
 
+/// Keyboard navigation: ⌘1–⌘4 switch screens, ⌘F finds a file, ⌘⇧N adds a folder, ⌘⌥I toggles details.
+struct AppCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Add Folder…") {
+                Task { @MainActor in if let url = await FolderPicker.choose() { await model.addFolder(url) } }
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .disabled(model.isDemo)
+        }
+        CommandMenu("Go") {
+            ForEach(Array(SidebarItem.available.enumerated()), id: \.element) { i, item in
+                Button(item.title) { model.selection = item }
+                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+            }
+            Divider()
+            Button("Find a File…") { model.find() }
+                .keyboardShortcut("f", modifiers: .command)
+            Button(model.showInspector ? "Hide File Details" : "Show File Details") { model.showInspector.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+        }
+        CommandMenu("Monitoring") {
+            Button(model.status.isPaused ? "Resume Monitoring" : "Pause Monitoring") { Task { await model.togglePause() } }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(!model.canTogglePause)
+        }
+    }
+}
+
 enum WindowID {
     static let main = "main"
 }
@@ -72,6 +104,14 @@ enum WindowID {
 /// AppKit lifecycle hooks SwiftUI doesn't cover.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var model: AppModel?
+
+    /// Developer option `--appearance light|dark` (screenshots, contrast checks). Default: follow the system.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "--appearance"), i + 1 < args.count {
+            NSApp.appearance = args[i + 1] == "dark" ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)
+        }
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false   // keep running in the menu bar

@@ -161,6 +161,29 @@ public actor MonitoringEngine: FileMonitoringService {
         recomputeStatus()
     }
 
+    public func relinkFolder(id: MonitoredFolder.ID, to url: URL) async throws {
+        guard var folder = folders.first(where: { $0.id == id }) else { return }
+        let path = canonicalPath(url)
+        guard case .entry(let e) = probe.stat(path), e.kind == .directory else {
+            throw FileGuardError.folderNotAllowed(displayName: url.lastPathComponent, reason: "it is not a readable folder")
+        }
+        for f in folders where f.id != id && (f.path == path || path.hasPrefix(f.path + "/") || f.path.hasPrefix(path + "/")) {
+            throw FileGuardError.folderAlreadyMonitored(displayName: url.lastPathComponent)
+        }
+        if configuration.folderContainsDataDirectory(URL(fileURLWithPath: path)) {
+            throw FileGuardError.folderNotAllowed(displayName: url.lastPathComponent, reason: "it contains FileGuard's own data")
+        }
+        folder.bookmark = try access.makeBookmark(for: url)
+        folder.path = path
+        if let m = monitors.removeValue(forKey: id) { await m.stop() }
+        if let old = accessed.removeValue(forKey: id) { access.stopAccessing(old) }
+        await replace(folder)
+        statuses[id] = FolderStatus(folder: folder, state: .starting)
+        publishFolders()
+        if started { await launch(folder, alreadyAccessible: url) }
+        recomputeStatus()
+    }
+
     /// Runs retention and maintenance now (also scheduled hourly).
     @discardableResult
     public func runMaintenance() async -> RetentionReport? {
