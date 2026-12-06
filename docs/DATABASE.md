@@ -19,6 +19,15 @@ SQLite 3.54 (system library, ADR-0009). File: `<data dir>/history.sqlite`. In th
 
 Times are REAL seconds since 1970 (UTC). Paths are relative to the monitored folder, except in `snapshot_entries`, where they are absolute. NULL means *genuinely unknown*: FileGuard never invents a responsible app or an operation time. `observed_at` is when FileGuard saw a change, not when it happened.
 
+## Schema v3 (Phase 7)
+| Table | Purpose |
+|---|---|
+| `version_objects` | One row per stored content (`sha256` PK, size, stored_at), WITHOUT ROWID |
+| `file_versions` | One row per captured version: folder, record (SET NULL), path, name, sha256 → object, size, mtime, captured_at, event_uuid; indexes on record, (folder, path), captured_at, sha256 |
+| `recovery_records` | + `sha256`, `verified` columns |
+
+Versioning settings are stored under the `settings` key `versioning.settings` (JSON). The quota counts distinct objects (deduplicated bytes).
+
 ## Migrations
 `Migrator` applies versions above `PRAGMA user_version` in order, each in its own transaction, logging to `schema_migrations`. It refuses a database newer than the app. Tested: a synthetic v2 (`ALTER TABLE … ADD COLUMN` + backfill) preserves v1 data, and an older migrator refuses the v2 file without modifying it. The Phase 2 `folders.json` is imported once (renamed `.imported`). Phase 2 checkpoint files are discarded, so those folders re-baseline; history was in memory in Phase 2, so there was nothing to migrate.
 

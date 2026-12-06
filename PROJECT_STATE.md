@@ -1,12 +1,47 @@
 # PROJECT_STATE.md
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-06_
 
 ## Current phase
-**Phase 6 — Smart protection and anomaly detection (first MVP): COMPLETE, awaiting the user's review and explicit approval.**
-Do NOT start Phase 7 until the user approves. Phases 0–6 are pushed (Phase 6 on 2026-12-06).
+**Phase 7 — Safe recovery and optional versioning: COMPLETE, awaiting the user's review and explicit approval.**
+Do NOT start Phase 8 until the user approves. Phases 0–6 are pushed; Phase 7 and the beta preparation are NOT committed yet.
 
-### Phase 6 summary
+### Phase 7 summary (ADR-0014)
+- Core/Recovery:
+  - `RecoveryEngine`: availability assessment with options and honest explanations; backup-folder search (ranked, no symlinks); `plan` (sanitized name, "(restored N)" on conflict); `restore`.
+  - `restore` steps: exclusive temp copy while hashing → checksum compare → `renamex_np(RENAME_EXCL)`, retrying on a race → re-verify → record every outcome.
+  - `VersionStore`: opt-in per folder; background capture queue; content-addressed, deduplicated 0600 objects.
+  - Capture skips sensitive, dataless, oversized and changed-while-copying files.
+  - Quota and retention enforcement deletes orphaned objects; delete all.
+  - `FileHashing`: streamed SHA-256 and an exclusive, no-follow copy.
+- Schema v3: `version_objects`, `file_versions`, and `recovery_records.sha256/verified`.
+- App:
+  - Recovery screen (removed files, recovery history, assessment, options, backup search, restore sheet).
+  - Inspector "Recovery options…".
+  - Settings › Versions (consent alert, limits, never-copy list, usage, delete all).
+  - Privacy tab states when contents are kept.
+  - Recovery moved out of Coming Later.
+- Entitlement: user-selected read-write (restore destinations only).
+
+### Beta preparation (done)
+- Issue templates; `scripts/package-beta.sh`; docs/BETA_PLAN.md; docs/BETA_REPORT.md (internal round 0: all 10 guide tasks pass on the real engine, `BetaRoundZeroTests`).
+- Finding P1 fixed: reviewing an incident resets its alert cooldown.
+- A local zip `build/FileGuard-0.1.0-beta.1.zip` exists. It is unsigned and was not uploaded.
+- External round 1 needs the owner to recruit testers; no external results exist.
+
+### Issues found and fixed during Phase 7
+- Path patterns like `Private/*` in the never-copy list were not honoured (folder prefixes only) → folder and glob path patterns are now supported, with a test.
+- A Phase 6 migration test hard-coded schema version 2 → it now uses the latest version.
+- A stray reload of versioning settings inside `dismiss` was removed.
+
+### Known limitations (Phase 7)
+- Versions contain content *after* observed changes only; coalesced saves are captured once; copies are plaintext in the user-only data folder (encryption at rest deferred to Phase 9).
+- Trash and Time Machine are guided only; the Trash inference is low confidence.
+- The new screens were not visually checked (computer control was unavailable); behaviour is covered by tests.
+- Not tested: real Trash, Time Machine, external/network/iCloud volumes, very large files near the limit.
+
+### Phase 6 summary (pushed)
+
 - Core/Incidents:
   - `IncidentDetector`: sliding windows over distinct files, grouping (2 min), severity, evidence-only wording
   - rules: bulk removal 50/30 s, bulk modification 200/60 s, mass rename 50/60 s, important locations 1/5 min, unusual activity vs a 7-day baseline (≥10× and ≥300 events, ≥24 h history), lost access / disappeared folder (from gaps)
@@ -74,12 +109,13 @@ Do NOT start Phase 7 until the user approves. Phases 0–6 are pushed (Phase 6 o
 - License choice (before any release).
 
 ## Next exact step (after approval)
-Run a small closed beta (docs/BETA_TESTING.md), and/or Phase 7 — Safe recovery and optional versioning.
+Commit and push Phase 7 (after approval). Then: external beta round 1 (owner recruits testers), and/or Phase 8 — Developer sessions and cloud diagnostics.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.
 
 ## Last verified build/test results (MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+- **Phase 7 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **203 tests in 33 suites passed, 3 consecutive runs**; signed sandboxed bundle with user-selected read-write; `--self-test` pass.
 - **Phase 6 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **187 tests in 30 suites passed, 3 consecutive runs**; `--self-test` pass.
 - **Phase 5 (2026-12-06):** `swift build` 0 warnings; `scripts/test.sh` **160 tests in 24 suites passed**.
 - **Phase 4:** clean release build **0 warnings**; `scripts/test.sh` **138 tests in 22 suites passed, 3 consecutive runs**; `--self-test` pass; real app checked in demo mode, dark and light (screenshots in docs/screenshots).

@@ -42,7 +42,8 @@ struct MainWindow: View {
         case .search: SearchView()
         case .folders: FoldersView()
         case .incidents: IncidentsView()
-        case .recovery, .developer: ComingLaterView(item: model.selection!)
+        case .recovery: RecoveryView()
+        case .developer: ComingLaterView(item: model.selection!)
         }
     }
 }

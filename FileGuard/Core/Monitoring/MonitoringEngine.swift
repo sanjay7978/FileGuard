@@ -24,6 +24,7 @@ public actor MonitoringEngine: FileMonitoringService {
     private let clock: @Sendable () -> Date
     private let retentionPolicy: @Sendable () -> RetentionPolicy
     private let incidents: IncidentService?
+    private let versioning: VersionStore?
 
     private var folders: [MonitoredFolder] = []
     private var paused = false
@@ -48,8 +49,9 @@ public actor MonitoringEngine: FileMonitoringService {
                 clock: @escaping @Sendable () -> Date = Date.init,
                 retentionPolicy: @escaping @Sendable () -> RetentionPolicy = {
                     RetentionPolicy(maxAgeDays: SettingsStore.defaultRetentionDays, maxDatabaseBytes: SettingsStore.defaultMaxDatabaseBytes)
-                }, incidents: IncidentService? = nil) {
+                }, incidents: IncidentService? = nil, versioning: VersionStore? = nil) {
         self.incidents = incidents
+        self.versioning = versioning
         self.configuration = configuration
         self.database = database
         self.access = access
@@ -285,6 +287,9 @@ public actor MonitoringEngine: FileMonitoringService {
             statuses[id]?.lastEventAt = clock()
             eventBroadcast.send(events)                 // …then notify
             await incidents?.process(events)            // rule evaluation on stored events
+            if let root = monitors[id]?.root {          // opt-in versioning (only enabled folders; queued, non-blocking)
+                await versioning?.enqueue(events, folderRoot: root)
+            }
         case .gaps(let gaps):
             await receiveGaps(gaps)
         case .state(let s, let tracked):

@@ -17,7 +17,7 @@ struct IncidentIntegrationTests {
             #expect(await v1.schemaVersion == 1)
         }
         let v2 = try FileGuardDatabase.open(at: url)
-        #expect(await v2.schemaVersion == 2)
+        #expect(await v2.schemaVersion == Schema.migrations.count)
         #expect(try await v2.count() == 1)
         #expect(try await v2.searchFiles(FileSearchQuery(text: "keep")).count == 1)
         let i = Incident(folderID: f.id, rule: .bulkRemoval, severity: .medium, openedAt: Date(), title: "t", explanation: "e")

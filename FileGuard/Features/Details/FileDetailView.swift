@@ -97,6 +97,11 @@ private struct VerdictCard: View {
                     .controlSize(.small)
                     .help("FileGuard checks again that it's there before opening Finder")
             }
+            if inv.verdict.revealablePath == nil {
+                Button("Recovery options…", systemImage: "arrow.uturn.backward.circle") { app.openRecovery(recordID: inv.record.id) }
+                    .controlSize(.small)
+                    .help("See where a copy might be and restore it safely")
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

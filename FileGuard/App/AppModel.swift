@@ -4,8 +4,8 @@ import Observation
 
 /// Sidebar destinations. Unimplemented ones are listed separately and clearly labelled.
 enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
-    case dashboard, activity, search, folders, incidents
-    case recovery, developer
+    case dashboard, activity, search, folders, incidents, recovery
+    case developer
 
     var id: String { rawValue }
 
@@ -36,14 +36,13 @@ enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
     /// The roadmap phase that delivers a not-yet-available screen.
     var plannedPhase: Int? {
         switch self {
-        case .recovery: 7
         case .developer: 8
         default: nil
         }
     }
 
-    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders, .incidents]
-    static let comingLater: [SidebarItem] = [.recovery, .developer]
+    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders, .incidents, .recovery]
+    static let comingLater: [SidebarItem] = [.developer]
 }
 
 /// UI-facing state for the whole app. Lives on the main actor; queries run in the database actor.
@@ -79,6 +78,10 @@ final class AppModel {
     private(set) var incidents: [Incident] = []
     var selectedIncidentID: UUID?
     private(set) var detectionSettings = DetectionSettings.default
+
+    // Recovery & versioning
+    var recoveryRecordID: Int64?
+    private(set) var versioningSettings = VersioningSettings.default
     var openIncidentCount: Int { incidents.filter { $0.status == .open }.count }
 
     static let recentLimit = 50
@@ -122,6 +125,8 @@ final class AppModel {
         subscriptions.append(Task { [weak self] in for await u in incidentStream { self?.record(u) } })
         await environment.incidents.loadSettings()
         detectionSettings = await environment.incidents.settings
+        await environment.versions.loadSettings()
+        versioningSettings = await environment.versions.settings
         if environment.seedDemoHistory { try? await DemoData.seed(database) }
         await loadPersistedHistory()
         await m.start()
@@ -237,6 +242,26 @@ final class AppModel {
         if recentEvents.count > Self.recentLimit { recentEvents.removeLast(recentEvents.count - Self.recentLimit) }
         totalEventCount += batch.count
         dataVersion += 1
+    }
+
+    // MARK: Recovery
+
+    func makeRecoveryEngine() -> RecoveryEngine {
+        RecoveryEngine(database: database, versions: environment.versions, investigator: makeInvestigator())
+    }
+
+    func openRecovery(recordID: Int64) {
+        recoveryRecordID = recordID
+        selection = .recovery
+    }
+
+    func updateVersioningSettings(_ v: VersioningSettings) async {
+        do {
+            try await environment.versions.updateSettings(v)
+            versioningSettings = v
+        } catch {
+            lastError = .storageFailure(underlying: String(describing: error))
+        }
     }
 
     // MARK: Incidents

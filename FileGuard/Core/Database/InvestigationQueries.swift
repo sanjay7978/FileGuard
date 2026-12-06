@@ -81,3 +81,11 @@ extension FileGuardDatabase {
         try db.first("SELECT merged_into FROM file_records WHERE id = ?", [id]) { $0.optionalInt64(0) } ?? nil
     }
 }
+
+extension FileGuardDatabase {
+    /// Files that left their folder, most recent first (candidates for recovery).
+    public func removedRecords(limit: Int = 100) throws -> [FileRecord] {
+        try db.rows("SELECT \(Self.recordColumns) FROM file_records WHERE status = 'removed' AND (item_kind IS NULL OR item_kind != 'directory') ORDER BY removed_at DESC LIMIT ?",
+                    [limit], Self.record)
+    }
+}

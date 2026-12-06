@@ -119,7 +119,10 @@ public actor IncidentService {
     private func setStatus(_ id: UUID, _ status: IncidentStatus, note: String?) async {
         let now = clock()
         try? await database.setIncidentStatus(id, status, note: note, at: now)
-        if status != .open { detector.close(incidentID: id) }
+        if status != .open, let i = try? await database.incident(id: id) {
+            detector.close(incidentID: id)
+            policy.acknowledge(folder: i.folderID, rule: i.rule)
+        }
         if let i = try? await database.incident(id: id) { broadcast.send(.changed(i)) }
     }
 

@@ -17,6 +17,11 @@ A privacy-first "black box recorder" for folders you choose. It records when fil
 - macOS 15 or later (tested on Apple Silicon)
 - Xcode Command Line Tools (`xcode-select --install`), to build from source
 
+## Install (from a beta zip, if you received one)
+1. Check the checksum matches the one you were sent: `shasum -a 256 FileGuard-0.1.0-beta.1.zip`
+2. Unzip it and move **FileGuard.app** to Applications.
+3. The beta isn't notarized yet: Control-click the app, choose **Open**, then **Open** again.
+
 ## Install (from source)
 ```bash
 git clone https://github.com/sanjay7978/FileGuard.git

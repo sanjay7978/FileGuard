@@ -259,6 +259,15 @@ struct NotificationPolicyTests {
         do { let r = p.shouldNotify(.opened(incident()), settings: s, now: now.addingTimeInterval(700)); #expect(r) }   // after cooldown
     }
 
+    @Test func reviewingAnIncidentResetsTheCooldown() {
+        var p = NotificationPolicy()
+        let s = DetectionSettings.default
+        do { let r = p.shouldNotify(.opened(incident()), settings: s, now: now); #expect(r) }
+        do { let r = p.shouldNotify(.opened(incident()), settings: s, now: now.addingTimeInterval(60)); #expect(!r) }   // cooldown
+        p.acknowledge(folder: folder, rule: .bulkRemoval)                                                              // user reviewed it
+        do { let r = p.shouldNotify(.opened(incident()), settings: s, now: now.addingTimeInterval(90)); #expect(r) }    // new info alerts
+    }
+
     @Test func escalationAlertsOnceAndGrowthIsSilent() {
         var p = NotificationPolicy()
         let s = DetectionSettings.default

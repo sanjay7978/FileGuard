@@ -7,6 +7,7 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
             AlertSettings().tabItem { Label("Alerts", systemImage: "exclamationmark.shield") }
             HistorySettings().tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            VersionsSettings().tabItem { Label("Versions", systemImage: "square.stack.3d.up") }
             PrivacySettings().tabItem { Label("Privacy", systemImage: "hand.raised") }
             AdvancedSettings().tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
         }
@@ -121,7 +122,11 @@ private struct PrivacySettings: View {
             Section("What FileGuard records") {
                 Label("File and folder names, locations, sizes and change times", systemImage: "checkmark.circle").foregroundStyle(.green)
                 Label("Only inside folders you chose", systemImage: "checkmark.circle").foregroundStyle(.green)
-                Label("Never file contents", systemImage: "xmark.circle").foregroundStyle(.secondary)
+                if app.versioningSettings.enabledFolders.isEmpty {
+                    Label("Never file contents", systemImage: "xmark.circle").foregroundStyle(.secondary)
+                } else {
+                    Label("File contents only for the \(app.versioningSettings.enabledFolders.count) folder(s) you turned Versions on for — kept on this Mac", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                }
                 Label("Never sent anywhere — FileGuard has no network access", systemImage: "xmark.circle").foregroundStyle(.secondary)
             }
             Section("Where it's stored") {
@@ -167,13 +172,19 @@ private struct AdvancedSettings: View {
                 if busy { ProgressView().controlSize(.small) }
             }
             Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
+                LabeledContent("Version", value: Self.versionString)
                 LabeledContent("Mode", value: app.isDemo ? "Demo (simulated data, not saved)" : "Live")
                 LabeledContent("Schema") { Text("SQLite, zero third-party dependencies").foregroundStyle(.secondary) }
             }
         }
         .formStyle(.grouped)
         .disabled(busy)
+    }
+
+    static var versionString: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let v = info["CFBundleShortVersionString"] as? String ?? "development"
+        return (info["FGReleaseChannel"] as? String).map { "\(v) (\($0))" } ?? v
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

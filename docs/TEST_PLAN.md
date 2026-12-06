@@ -76,6 +76,24 @@
 - **Integration (3):** schema v1→v2 migration preserves history; real FSEvents normal vs 120-file deletion (one incident, one alert, 120 evidence events); **MVP smoke test** (full user journey through AppModel, including restart).
 - **Manual:** Incidents screen in demo (list, explanation, evidence, next steps, actions); demo evidence consistency fixed.
 
+## Phase 7 (executed)
+- Unit (`RecoveryTests`):
+  - name sanitizing (no traversal, no control characters, length);
+  - unique "(restored N)" names, case-insensitive conflicts;
+  - versioning off by default; sensitive defaults and custom folder/glob patterns;
+  - settings round trip; only versions and backup files can be restored.
+- Integration (`RecoveryIntegrationTests`, real FSEvents, disposable temp folders only):
+  - v2→v3 migration keeps history and incidents;
+  - capture, dedup and 0600 objects, with sources untouched;
+  - nothing copied when the folder is not enabled;
+  - sensitive and oversized files skipped; a file changing during the copy is skipped with no temp leftovers; unchanged content is not stored again;
+  - quota removes the oldest copies from disk; delete-all leaves user files alone;
+  - deleted file → assessment → restore next to an existing same-name file → saved as "(restored)", existing file intact, verified, recorded;
+  - a file appearing at the target during restore is not replaced;
+  - a corrupted stored copy fails the checksum and writes nothing; a read-only destination fails; both are recorded;
+  - a moved-out file offers the Trash (low confidence); the backup search ranks the same-path copy first and ignores symlinks; restore from the backup leaves the backup untouched.
+- Not done: visual check of the new screens (computer control was unavailable at the end of the phase). Real Trash, Time Machine, external drives and iCloud were not exercised.
+
 ## Unit tests (Phase 7+, deterministic)
 - Normalizer: synthetic raw batches + fake stat results → expected normalized events (port S01–S28 as table-driven tests that don't depend on timing).
 - Identity matching: hard links, ambiguous candidates, inode reuse, case-only rename, NFC/NFD.

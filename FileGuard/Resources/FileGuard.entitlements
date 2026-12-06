@@ -5,8 +5,9 @@
 	<!-- Least privilege (ADR-0003). No network, no Full Disk Access, no write access to user files. -->
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
-	<!-- Read-only access to folders the user explicitly picks in the system folder panel. -->
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<!-- Access to folders/files the user explicitly picks in a system panel. Read-write is needed ONLY so a
+	     restore can write to a destination the user chose (Phase 7, ADR-0014). Monitoring never writes. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<!-- Remember that access across launches (security-scoped bookmarks). -->
 	<key>com.apple.security.files.bookmarks.app-scope</key>

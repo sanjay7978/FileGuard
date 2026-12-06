@@ -1,0 +1,29 @@
+name: "Beta: bug or crash"
+description: Something didn't work, froze or crashed.
+labels: ["beta", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for testing! Please describe files generically (e.g. “a PDF in my Documents”) instead of real private names."
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: What did you do, and what did you expect instead? }
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Monitoring / Activity, Find a File, File details (investigation), Incidents / alerts, Folders / permissions, Settings, Menu bar, Install / launch, Other]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: FileGuard version, description: Settings › Advanced › Version (or the beta zip name) }
+  - type: input
+    id: mac
+    attributes: { label: Mac and macOS, placeholder: "MacBook Air M3, macOS 27.2" }
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostics (optional)
+      description: Output of the log command in docs/BETA_TESTING.md (it excludes file paths). Please check it before pasting.
+      render: text

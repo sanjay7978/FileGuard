@@ -23,8 +23,6 @@ struct ComingLaterView: View {
 
     private var summary: String {
         switch item {
-        case .recovery:
-            "FileGuard will help you find a recoverable copy — an existing file elsewhere, the Trash or a backup you choose — and restore it safely without overwriting anything."
         case .developer:
             "Start a named session before running a build or an AI coding agent, and get a report of every file created, changed, moved or removed during it."
         default: ""
@@ -32,9 +30,6 @@ struct ComingLaterView: View {
     }
 
     private var noun: String {
-        switch item {
-        case .recovery: "recovery options"
-        default: "sessions"
-        }
+"sessions"
     }
 }

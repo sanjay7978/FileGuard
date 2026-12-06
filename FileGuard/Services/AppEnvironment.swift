@@ -15,13 +15,17 @@ public struct AppEnvironment: Sendable {
     public let seedDemoHistory: Bool
     /// IncidentDetectionEngine (rule-based alerts).
     public let incidents: IncidentService
+    /// Opt-in versioning (RecoveryEngine's FileGuard-managed copies).
+    public let versions: VersionStore
     /// A problem found while composing the environment (e.g. database recovered or unavailable).
     public let startupIssue: FileGuardError?
 
     public init(configuration: AppConfiguration, monitoring: any FileMonitoringService, history: any HistoryStore,
                 settings: SettingsStore, folderAccess: FolderAccessManager, database: FileGuardDatabase,
-                startupIssue: FileGuardError? = nil, seedDemoHistory: Bool = false, incidents: IncidentService? = nil) {
+                startupIssue: FileGuardError? = nil, seedDemoHistory: Bool = false, incidents: IncidentService? = nil,
+                versions: VersionStore? = nil) {
         self.database = database
+        self.versions = versions ?? VersionStore(database: database, dataDirectory: configuration.dataDirectory)
         self.incidents = incidents ?? IncidentService(database: database, notifier: RecordingNotifier())
         self.seedDemoHistory = seedDemoHistory
         self.startupIssue = startupIssue
@@ -52,20 +56,25 @@ public struct AppEnvironment: Sendable {
             database = try! FileGuardDatabase.inMemory()   // schema is static: only fails on programmer error
         }
         let incidents = IncidentService(database: database, notifier: notifier)
+        let versions = VersionStore(database: database, dataDirectory: configuration.dataDirectory)
         let engine = MonitoringEngine(configuration: configuration, database: database, access: folderAccess,
-                                      options: options, retentionPolicy: { settings.retentionPolicy }, incidents: incidents)
+                                      options: options, retentionPolicy: { settings.retentionPolicy }, incidents: incidents,
+                                      versioning: versions)
         return AppEnvironment(configuration: configuration, monitoring: engine, history: database,
                               settings: settings, folderAccess: folderAccess, database: database, startupIssue: issue,
-                              incidents: incidents)
+                              incidents: incidents, versions: versions)
     }
 
     /// Demo services: scripted, clearly labelled mock data in an in-memory database (never written to disk).
     public static func demo(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),
                             interval: Duration? = .seconds(4), seedHistory: Bool = true) -> AppEnvironment {
         let database = try! FileGuardDatabase.inMemory()   // static schema: only fails on programmer error
+        // Demo copies (none are made — demo folders aren't real) would live in a temporary folder, never the real data folder.
+        let demoData = FileManager.default.temporaryDirectory.appendingPathComponent("FileGuard-demo-\(UUID().uuidString)", isDirectory: true)
         return AppEnvironment(configuration: configuration, monitoring: MockMonitoringService(history: database, interval: interval),
                               history: database, settings: settings, folderAccess: FolderAccessManager(),
-                              database: database, seedDemoHistory: seedHistory)
+                              database: database, seedDemoHistory: seedHistory,
+                              versions: VersionStore(database: database, dataDirectory: demoData))
     }
 
     public static func make(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),

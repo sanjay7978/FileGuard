@@ -88,3 +88,15 @@ Formal benchmarks (100k-item trees, 10-minute idle, search latency) are Phase 9.
 - Thresholds count distinct files per sliding window, using FileGuard's observation times. Changes caught only by a rescan after a gap may arrive bunched together.
 - Unusual activity compares against the folder's own recent average. It is inactive until about 24 h of history exists.
 - Detection exclusions stop alerts only; the changes are still recorded.
+
+## Recovery and versions (Phase 7)
+- Availability labels are a best assessment, never a guarantee.
+  - "The file still exists" means the file was checked on disk at that moment.
+  - "It may be in the Trash" is low-confidence: leaving the folder looks the same whether it went to the Trash or to another folder.
+- FileGuard cannot see inside the Trash or Time Machine; both are guided.
+- Versions hold the content a file had *after* each change FileGuard observed. Missing are:
+  - content from before versioning was on or before FileGuard first saw the file;
+  - intermediate saves that FSEvents coalesced;
+  - files that changed while being copied (the next change is captured);
+  - sensitive files, cloud placeholders and oversized files (skipped by design).
+- Restored files are verified by SHA-256 against their source. A failed check is reported and recorded; it is never hidden.

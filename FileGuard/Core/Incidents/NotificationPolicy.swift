@@ -4,7 +4,7 @@ import Foundation
 ///
 ///  - An incident alerts once when it opens, and at most once more if its severity escalates.
 ///  - Cooldown: no second alert for the same folder + rule within `notificationCooldownSeconds`
-///    (duplicate-alert suppression — a new incident shortly after another is grouped silently).
+///    (duplicate-alert suppression) — unless the user has reviewed/dismissed the earlier one.
 ///  - A global hourly cap protects against alert storms across many folders.
 ///  - Changes made by the user (review/dismiss) and demo incidents never alert.
 public struct NotificationPolicy: Sendable {
@@ -14,6 +14,12 @@ public struct NotificationPolicy: Sendable {
     public private(set) var recent: [Date] = []
 
     public init() {}
+
+    /// The user reviewed or dismissed an incident: they have seen this folder + rule, so the cooldown no longer
+    /// applies — the next incident is new information and may alert (found in beta round 0).
+    public mutating func acknowledge(folder: MonitoredFolder.ID, rule: IncidentRule) {
+        lastAlert[IncidentDetector.Key(folder: folder, rule: rule)] = nil
+    }
 
     public mutating func shouldNotify(_ update: IncidentUpdate, settings: DetectionSettings, now: Date) -> Bool {
         guard settings.notificationsEnabled else { return false }

@@ -155,3 +155,18 @@ IncidentService: IncidentDetector (windows → open/grow incidents) → upsertIn
               → Broadcast<IncidentUpdate> → AppModel → Incidents screen / dashboard / menu bar
 User: Reviewed · Dismiss (+ ignore location → detection-only exclusion) · Reopen. No automatic actions.
 ```
+
+## Phase 7 recovery and versioning (as built)
+- `Core/Recovery` (ADR-0014):
+  - `RecoveryModels`: availability, options, plans, results, `VersioningSettings`.
+  - `FileHashing`: streamed SHA-256; exclusive, no-follow copy while hashing.
+  - `VersionStore`: actor; opt-in capture queue, deduplication, quota and retention, integrity checks.
+  - `RecoveryEngine`: assessment, backup-folder search, plan, restore that never overwrites.
+- Data flow: `MonitoringEngine` → after persisting and incident processing → `VersionStore.enqueue` (non-blocking; only enabled folders).
+- `AppEnvironment` creates the store: the data folder when live, a temporary folder in demo mode.
+- `Database/VersionQueries`: versions, objects, policy enforcement (returns orphaned objects to delete from disk), recovery records, versioning settings. Schema v3.
+- UI:
+  - `Features/Recovery/RecoveryView`: removed files + recovery history, assessment with options, backup search, restore sheet (preview → destination → name/conflict → Restore → verified result).
+  - Inspector link "Recovery options…".
+  - Settings › Versions: per-folder consent alert, limits, never-copy list, usage, delete all.
+- Entitlement: user-selected **read-write**, used only for restore destinations the user picks.

@@ -49,6 +49,35 @@ public struct Migrator: Sendable {
 }
 
 public enum Schema {
+    /// v3 — Phase 7 recovery and opt-in versioning.
+    static let v3 = Migration(version: 3, name: "versions-and-recovery", sql: """
+    -- Content-addressed copies (deduplicated by SHA-256). Files live under <data>/Versions/objects/.
+    CREATE TABLE version_objects(
+        sha256 TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        stored_at REAL NOT NULL
+    ) WITHOUT ROWID;
+    -- One row per captured version of a file.
+    CREATE TABLE file_versions(
+        id INTEGER PRIMARY KEY,
+        folder_id TEXT NOT NULL,
+        record_id INTEGER REFERENCES file_records(id) ON DELETE SET NULL,
+        path TEXT NOT NULL,                     -- relative path when captured
+        name TEXT NOT NULL,
+        sha256 TEXT NOT NULL REFERENCES version_objects(sha256),
+        size INTEGER NOT NULL,
+        modified_at REAL,
+        captured_at REAL NOT NULL,
+        event_uuid TEXT
+    );
+    CREATE INDEX file_versions_record ON file_versions(record_id, captured_at);
+    CREATE INDEX file_versions_path ON file_versions(folder_id, path, captured_at);
+    CREATE INDEX file_versions_captured ON file_versions(captured_at);
+    CREATE INDEX file_versions_sha ON file_versions(sha256);
+    ALTER TABLE recovery_records ADD COLUMN sha256 TEXT;
+    ALTER TABLE recovery_records ADD COLUMN verified INTEGER NOT NULL DEFAULT 0;
+    """)
+
     /// v2 — Phase 6 incidents. The v1 `incidents` table was created as a placeholder and never written by any
     /// release (verified: no code path inserted into it), so it is replaced rather than altered.
     static let v2 = Migration(version: 2, name: "incidents", sql: """
@@ -85,7 +114,7 @@ public enum Schema {
     ) WITHOUT ROWID;
     """)
 
-    public static let migrations: [Migration] = [v1, v2]
+    public static let migrations: [Migration] = [v1, v2, v3]
 
     /// v1 — Phase 3 initial schema. Times are REAL seconds since 1970 (UTC). Paths are relative to the
     /// monitored folder. Nullable columns mean "genuinely unknown" (never invented).

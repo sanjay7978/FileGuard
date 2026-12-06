@@ -1,0 +1,21 @@
+name: "Beta: usability feedback"
+description: Something was confusing, slow, or could be better.
+labels: ["beta", "usability"]
+body:
+  - type: textarea
+    id: feedback
+    attributes: { label: Your feedback, description: What was confusing or could be better? }
+    validations: { required: true }
+  - type: dropdown
+    id: task
+    attributes:
+      label: Which beta task (if any)?
+      options: ["1 Rename and move", "2 Find by old name", "3 File details", "4 Move to Trash", "5 Save a document", "6 Pause / resume", "7 Bulk removal alert", "8 Review an incident", "9 Change a threshold", "10 Restart", Other]
+  - type: dropdown
+    id: trust
+    attributes:
+      label: Did you trust what FileGuard told you?
+      options: ["Yes", "Mostly", "Not really", "Not at all"]
+  - type: input
+    id: time
+    attributes: { label: "Finding a renamed or moved file took about… (seconds)" }

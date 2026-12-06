@@ -1,0 +1,24 @@
+name: "Beta: alert was wrong or missing"
+description: An incident alerted when it shouldn't have, or didn't alert when it should.
+labels: ["beta", "alerts"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options: ["False alarm (alerted for normal activity)", "Missed (something big happened, no alert)", "Too many alerts", "Explanation was confusing or wrong"]
+    validations: { required: true }
+  - type: dropdown
+    id: rule
+    attributes:
+      label: Rule (if there was an incident)
+      options: [Many files removed, Many files changed, Many files renamed or moved, Change in an important location, Unusually high activity, Folder disappeared / access lost, No incident]
+  - type: textarea
+    id: numbers
+    attributes:
+      label: The incident text
+      description: Paste the explanation (it contains counts and the threshold, no file paths unless you add them).
+  - type: textarea
+    id: context
+    attributes: { label: What were you doing at the time?, description: "e.g. emptying a downloads folder, running a build, syncing photos" }
+    validations: { required: true }
