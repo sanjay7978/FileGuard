@@ -100,3 +100,13 @@ Formal benchmarks (100k-item trees, 10-minute idle, search latency) are Phase 9.
   - files that changed while being copied (the next change is captured);
   - sensitive files, cloud placeholders and oversized files (skipped by design).
 - Restored files are verified by SHA-256 against their source. A failed check is reported and recorded; it is never hidden.
+
+## Developer sessions and cloud (Phase 8)
+- A session report lists only changes FileGuard observed and stored between start and stop, at observation times.
+  - Changes made during a monitoring gap may be missing or summarised by a rescan; overlapping gaps are listed.
+  - "Stop" waits 1.5 s for in-flight events. A change made in the last instant may still fall after the end.
+- FileGuard never says which app, tool or AI agent made a change. FSEvents carries no process information (ADR-0016).
+- Git comparison reflects `git status` at two moments. Files changed and reverted in between, or ignored by Git, are visible only through FileGuard's own events. Files ignored only by a global ignore file may show as untracked (the sandbox can't read the user's global Git config).
+- Cloud: "Local copy removed (still in folder)" is observed (the `SF_DATALESS` flag set on the same file); it is not a deletion.
+  - Whether a provider synced a removal to the cloud, or finished uploading, is inferred or unknown unless macOS reports it.
+  - Provider names come from folder locations; account names are not shown.

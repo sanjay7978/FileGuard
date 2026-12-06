@@ -36,6 +36,33 @@ struct AppModelTests {
         #expect(await eventually { (try? await model.environment.history.count()) == 2 })
     }
 
+    @Test func developerSessionCoversOnlyItsWindowAndDemoFoldersGetNoGit() async throws {
+        let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
+        await model.start()
+        #expect(await eventually { model.status == .monitoring(folderCount: 1) })
+        let mock = try #require(model.environment.monitoring as? MockMonitoringService)
+        await mock.emitDemoEvent()                                     // before the session
+        #expect(await eventually { model.totalEventCount == 1 })
+        try await Task.sleep(for: .milliseconds(20))
+        let folder = try #require(model.folders.first?.folder.id)
+        #expect(model.sessionFolders([folder]).first?.root == nil)     // demo folders are never read on disk
+        #expect(await model.startSession(name: "Demo run", folderIDs: [folder], compareGit: true))
+        #expect(model.activeSession?.name == "Demo run" && model.selectedSessionID == model.activeSession?.id)
+        #expect(await !model.startSession(name: "second", folderIDs: [folder], compareGit: false))   // one at a time
+        #expect(model.lastError != nil)
+        await mock.emitDemoEvent()
+        await mock.emitDemoEvent()
+        #expect(await eventually { model.totalEventCount == 3 })
+        let id = try #require(model.activeSession?.id)
+        await model.stopActiveSession()
+        #expect(model.activeSession == nil && model.selection == .developer)
+        let r = try await model.environment.sessions.report(id, folderNames: model.folderNames)
+        #expect(r.events.count == 2 && r.events.allSatisfy { $0.origin == .demo })
+        #expect(r.session.gitBaseline.isEmpty)                         // nothing to compare in a demo folder
+        await model.deleteSession(id)
+        #expect(try await model.environment.sessions.sessions().isEmpty)
+    }
+
     @Test func startIsIdempotent() async throws {
         let (model, d, suite) = makeModel(demo: true); defer { d.removePersistentDomain(forName: suite) }
         await model.start()

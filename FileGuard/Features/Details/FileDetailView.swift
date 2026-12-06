@@ -37,6 +37,8 @@ struct FileDetailView: View {
                     Timeline(steps: inv.steps)
                     if !inv.related.isEmpty { RelatedSection(related: inv.related) }
                     MetadataSection(record: inv.record)
+                    CloudSection(record: inv.record,
+                                 hadEviction: inv.steps.contains { if case .event(.contentEvicted) = $0.kind { return true }; return false })
                 }
                 .padding(16)
             } else if model.loaded {
@@ -335,6 +337,38 @@ private struct MetadataSection: View {
             Text(k).foregroundStyle(.secondary)
             Text(v).textSelection(.enabled)
         }
+    }
+}
+
+/// Cloud state of a file in a cloud folder (ADR-0015). Metadata only — the file is never opened or downloaded.
+/// Hidden for local folders and for folders not monitored right now (nothing could be confirmed).
+private struct CloudSection: View {
+    @Environment(AppModel.self) private var app
+    let record: FileRecord
+    let hadEviction: Bool
+    @State private var statements: [DiagnosticStatement] = []
+
+    var body: some View {
+        Group {
+            if !statements.isEmpty {
+                DetailSection(title: "Cloud", systemImage: "icloud") {
+                    ForEach(statements) { StatementRow(statement: $0) }
+                }
+            }
+        }
+        .task(id: "\(record.id)|\(record.status)|\(record.lastSeenAt)") { statements = await load() }
+    }
+
+    private func load() async -> [DiagnosticStatement] {
+        guard let f = app.folderStatus(record.folderID), f.folder.origin == .live, f.state == .monitoring else { return [] }
+        let root = f.folder.path, rel = record.currentPath, present = record.status == .present, evicted = hadEviction
+        return await Task.detached {
+            let location = CloudDiagnostics.location(of: root)
+            guard location.isCloud else { return [] }
+            if !present { return CloudDiagnostics.removalStatements(location: location, hadEvictionBefore: evicted) }
+            guard let status = CloudDiagnostics.status(ofFile: root + "/" + rel) else { return [] }
+            return CloudDiagnostics.statements(for: status, location: location)
+        }.value
     }
 }
 

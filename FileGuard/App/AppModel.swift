@@ -4,8 +4,7 @@ import Observation
 
 /// Sidebar destinations. Unimplemented ones are listed separately and clearly labelled.
 enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
-    case dashboard, activity, search, folders, incidents, recovery
-    case developer
+    case dashboard, activity, search, folders, incidents, recovery, developer
 
     var id: String { rawValue }
 
@@ -33,16 +32,11 @@ enum SidebarItem: String, Hashable, CaseIterable, Identifiable {
         }
     }
 
-    /// The roadmap phase that delivers a not-yet-available screen.
-    var plannedPhase: Int? {
-        switch self {
-        case .developer: 8
-        default: nil
-        }
-    }
+    /// The roadmap phase that delivers a not-yet-available screen (none are pending after Phase 8).
+    var plannedPhase: Int? { nil }
 
-    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders, .incidents, .recovery]
-    static let comingLater: [SidebarItem] = [.developer]
+    static let available: [SidebarItem] = [.dashboard, .activity, .search, .folders, .incidents, .recovery, .developer]
+    static let comingLater: [SidebarItem] = []
 }
 
 /// UI-facing state for the whole app. Lives on the main actor; queries run in the database actor.
@@ -78,6 +72,12 @@ final class AppModel {
     private(set) var incidents: [Incident] = []
     var selectedIncidentID: UUID?
     private(set) var detectionSettings = DetectionSettings.default
+
+    // Developer sessions
+    private(set) var activeSession: DeveloperSession?
+    var selectedSessionID: Int64?
+    /// Bumped when sessions are started, stopped, renamed or deleted.
+    private(set) var sessionsVersion = 0
 
     // Recovery & versioning
     var recoveryRecordID: Int64?
@@ -129,6 +129,7 @@ final class AppModel {
         versioningSettings = await environment.versions.settings
         if environment.seedDemoHistory { try? await DemoData.seed(database) }
         await loadPersistedHistory()
+        activeSession = try? await environment.sessions.activeSession()
         await m.start()
         if !isDemo && !environment.settings.hasCompletedOnboarding && folders.isEmpty { showOnboarding = true }
     }
@@ -262,6 +263,76 @@ final class AppModel {
         } catch {
             lastError = .storageFailure(underlying: String(describing: error))
         }
+    }
+
+    // MARK: Developer sessions
+
+    /// Folders as session inputs. Only live folders being monitored now get a root (so Git can be read there).
+    func sessionFolders(_ ids: [MonitoredFolder.ID]? = nil) -> [DeveloperSessionService.FolderInput] {
+        folders.filter { ids?.contains($0.folder.id) ?? true }.map { f in
+            DeveloperSessionService.FolderInput(id: f.folder.id, name: f.folder.displayName,
+                                                root: f.folder.origin == .live && f.state == .monitoring ? f.folder.path : nil)
+        }
+    }
+
+    var folderNames: [MonitoredFolder.ID: String] {
+        var names = Dictionary(uniqueKeysWithValues: folders.map { ($0.folder.id, $0.folder.displayName) })
+        names[MockMonitoringService.demoFolder.id] = names[MockMonitoringService.demoFolder.id] ?? "Demo Folder"
+        return names
+    }
+
+    func startSession(name: String, folderIDs: [MonitoredFolder.ID], compareGit: Bool) async -> Bool {
+        do {
+            let s = try await environment.sessions.start(name: name, folders: sessionFolders(folderIDs), compareGit: compareGit)
+            activeSession = s
+            selectedSessionID = s.id
+            sessionsVersion += 1
+            return true
+        } catch {
+            lastError = .monitoringUnavailable(reason: error.localizedDescription)
+            return false
+        }
+    }
+
+    func stopActiveSession() async {
+        guard let s = activeSession else { return }
+        do {
+            let ended = try await environment.sessions.stop(s.id, folders: sessionFolders(s.folderIDs))
+            activeSession = nil
+            selectedSessionID = ended.id
+            selection = .developer
+        } catch {
+            lastError = .monitoringUnavailable(reason: error.localizedDescription)
+        }
+        sessionsVersion += 1
+    }
+
+    func renameSession(_ id: Int64, to name: String, note: String?) async {
+        try? await environment.sessions.rename(id, to: name, note: note)
+        if activeSession?.id == id { activeSession = try? await environment.sessions.activeSession() }
+        sessionsVersion += 1
+    }
+
+    func deleteSession(_ id: Int64) async {
+        try? await environment.sessions.delete(id)
+        if activeSession?.id == id { activeSession = nil }
+        if selectedSessionID == id { selectedSessionID = nil }
+        sessionsVersion += 1
+    }
+
+    /// Storage/cloud facts for a folder. Asks macOS (metadata only) only for live folders monitored now.
+    func cloudDiagnosis(for f: FolderStatus) async -> CloudFolderDiagnosis? {
+        guard f.folder.origin == .live else { return nil }
+        let live = f.state == .monitoring
+        let path = f.folder.path
+        let location = live ? await Task.detached { CloudDiagnostics.location(of: path) }.value : CloudDiagnostics.classify(path: path)
+        let counts = (try? await database.cloudCounts(folderID: f.folder.id)) ?? (files: 0, placeholders: 0, placeholderBytes: 0)
+        let recent = (try? await database.cloudEvents(folderID: f.folder.id, since: Date().addingTimeInterval(-7 * 86_400))) ?? []
+        return CloudDiagnostics.diagnose(location: location, files: counts.files, placeholders: counts.placeholders,
+                                         placeholderBytes: counts.placeholderBytes,
+                                         recentEvictions: recent.filter { $0.kind == .contentEvicted }.count,
+                                         recentDownloads: recent.filter { $0.kind == .contentDownloaded }.count,
+                                         isUnavailable: f.state.isUnavailable)
     }
 
     // MARK: Incidents

@@ -43,7 +43,7 @@ struct MainWindow: View {
         case .folders: FoldersView()
         case .incidents: IncidentsView()
         case .recovery: RecoveryView()
-        case .developer: ComingLaterView(item: model.selection!)
+        case .developer: DeveloperSessionsView()
         }
     }
 }
@@ -61,7 +61,7 @@ private struct Sidebar: View {
                         .tag(item)
                 }
             }
-            Section("Coming Later") {
+            if !SidebarItem.comingLater.isEmpty { Section("Coming Later") {
                 ForEach(SidebarItem.comingLater) { item in
                     HStack {
                         Label(item.title, systemImage: item.symbol).foregroundStyle(.secondary)
@@ -71,7 +71,7 @@ private struct Sidebar: View {
                     .tag(item)
                     .accessibilityLabel("\(item.title), not available yet")
                 }
-            }
+            } }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) { SidebarStatus().padding(10) }
@@ -81,6 +81,7 @@ private struct Sidebar: View {
         switch item {
         case .folders: model.unavailableFolders.count
         case .incidents: model.openIncidentCount
+        case .developer: model.activeSession == nil ? 0 : 1
         default: 0
         }
     }

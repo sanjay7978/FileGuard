@@ -3,8 +3,42 @@
 _Last updated: 2026-12-06_
 
 ## Current phase
-**Phase 7 — Safe recovery and optional versioning: COMPLETE, awaiting the user's review and explicit approval.**
-Do NOT start Phase 8 until the user approves. Phases 0–6 are pushed; Phase 7 and the beta preparation are NOT committed yet.
+**Phase 8 — Developer tools and cloud diagnostics: COMPLETE, awaiting the user's review and explicit approval.**
+Do NOT start Phase 9 until the user approves. Phases 0–7 are pushed (Phase 7 + beta preparation in 5897488). Phase 8 is not committed yet.
+
+### Phase 8 summary (ADR-0015, ADR-0016)
+- Core/Developer:
+  - `DeveloperSessionService` (actor): one named session at a time over chosen folders; it survives restarts.
+    - Stop waits 1.5 s for in-flight events, then records the end and the final Git snapshot.
+    - Rename and delete; delete keeps the history.
+  - `SessionReportBuilder` (pure): builds the report from stored events only.
+    - Net per-file outcomes, following renames; files and folders counted separately; timeline.
+    - Gaps and truncation disclosed; fixed "not attributed" statement.
+  - `SessionReportExporter`: Markdown and JSON, saved where the user picks.
+  - `GitInspector`: real Git only (Command Line Tools, Xcode or Homebrew; never `/usr/bin/git`); read-only status, config and rev-list.
+    - Hardened: no optional locks, fsmonitor off, all filters neutralised.
+    - Refuses to run on oddly named filters, and when cloud placeholders are present; timeout and output cap.
+- Core/Cloud: `CloudDiagnostics` (location and vendor without the account name, per-file resource values, folder diagnosis, removal statements). Every statement is labelled fact / inference / unknown.
+- Normalizer: `content-evicted` / `content-downloaded` events from `SF_DATALESS` flips. These are never removals and never feed incident rules.
+- Schema v4: `developer_sessions` columns plus `developer_session_folders`.
+- App:
+  - Developer Sessions screen (list, start sheet, report, Git cards, export); menu-bar start/stop.
+  - Folders › Storage & cloud card; inspector Cloud section.
+  - No Coming Later screens remain.
+- Research (ADR-0016): Endpoint Security process attribution needs a restricted Apple entitlement, a System Extension, Full Disk Access and Developer ID distribution. It is not implemented, and no entitlement was added.
+- Sandboxed `--self-test` now checks Git inside the App Sandbox.
+
+### Issues found and fixed during Phase 8
+- A filter name containing "=" could make the `-c filter.<name>.clean=` override target the wrong key and leave the filter active → names are validated, and Git is not run otherwise (tested with a hostile repository).
+- The start sheet's Git explanation was cut to one line and said "no Git installed" in demo mode → it is now a separate multi-line text with demo wording (found in the visual check).
+- An old Phase 7 migration test hard-coded schema version 3 → it now uses the latest version.
+
+### Known limitations (Phase 8)
+- Not verified: whether the Git child process inherits security-scoped access to a folder chosen in the open panel. It works for the container. On failure the report shows Git's error as "Not available", never a guessed result.
+- Files ignored only via the user's global Git ignore may show as untracked (the sandboxed home directory is the container).
+- Real iCloud / File Provider eviction was not exercised. Provider upload state depends on what the provider reports to macOS.
+- No process attribution (by design, ADR-0016).
+- Visual check covered only the empty state and the start sheet; the report screen was checked by tests only.
 
 ### Phase 7 summary (ADR-0014)
 - Core/Recovery:
@@ -99,7 +133,6 @@ Do NOT start Phase 8 until the user approves. Phases 0–6 are pushed; Phase 7 a
 - Retention runs hourly: between runs the database can exceed the cap by one hour of activity.
 - `searchFiles` for <3 characters scans `record_paths` (5 ms at 100k events; it grows linearly).
 - Event `text` filter uses LIKE scans; fine at 100k, revisit at millions.
-- Incidents, recovery and developer-session tables exist but are unused until Phases 6–8.
 - Still not tested: external/network/iCloud volumes, sleep/wake, real-app saves (from Phase 2).
 - Full Xcode still not installed (needed before Phase 4 UI tests, app icon, archives).
 
@@ -109,12 +142,13 @@ Do NOT start Phase 8 until the user approves. Phases 0–6 are pushed; Phase 7 a
 - License choice (before any release).
 
 ## Next exact step (after approval)
-Commit and push Phase 7 (after approval). Then: external beta round 1 (owner recruits testers), and/or Phase 8 — Developer sessions and cloud diagnostics.
+Commit and push Phase 8 (after approval). Then Phase 9 — Security, reliability and performance (only after explicit approval). External beta round 1 still needs the owner to recruit testers.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.
 
 ## Last verified build/test results (MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+- **Phase 8 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **224 tests in 36 suites passed, 3 consecutive runs**; `--self-test` pass, including Git in the sandbox; entitlements unchanged (sandbox, user-selected read-write, app-scope bookmarks).
 - **Phase 7 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **203 tests in 33 suites passed, 3 consecutive runs**; signed sandboxed bundle with user-selected read-write; `--self-test` pass.
 - **Phase 6 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **187 tests in 30 suites passed, 3 consecutive runs**; `--self-test` pass.
 - **Phase 5 (2026-12-06):** `swift build` 0 warnings; `scripts/test.sh` **160 tests in 24 suites passed**.

@@ -37,6 +37,11 @@ public enum FileEventKind: String, Codable, Sendable, Hashable, CaseIterable {
     case removed
     case movedIntoScope = "moved-into-scope"
     case transient
+    /// A cloud file's contents were removed from this Mac; the file itself is still in the folder as a placeholder
+    /// (observed: the item gained the SF_DATALESS flag with the same identity, size and modification time).
+    case contentEvicted = "content-evicted"
+    /// A cloud placeholder's contents were downloaded to this Mac (observed: SF_DATALESS cleared).
+    case contentDownloaded = "content-downloaded"
 
     /// Short user-facing label.
     public var displayName: String {
@@ -51,6 +56,8 @@ public enum FileEventKind: String, Codable, Sendable, Hashable, CaseIterable {
         case .removed: "Removed from folder"   // never "deleted": see ADR-0002
         case .movedIntoScope: "Moved in"
         case .transient: "Briefly existed"
+        case .contentEvicted: "Local copy removed (still in folder)"
+        case .contentDownloaded: "Downloaded to this Mac"
         }
     }
 }

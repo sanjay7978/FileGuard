@@ -170,3 +170,19 @@ User: Reviewed · Dismiss (+ ignore location → detection-only exclusion) · Re
   - Inspector link "Recovery options…".
   - Settings › Versions: per-folder consent alert, limits, never-copy list, usage, delete all.
 - Entitlement: user-selected **read-write**, used only for restore destinations the user picks.
+
+## Phase 8 developer sessions and cloud diagnostics (as built)
+- `Core/Developer` (ADR-0015):
+  - `DeveloperModels`: sessions, Git snapshots and comparisons, per-file changes, reports, fixed wording.
+  - `GitInspector`: locates a real Git; hardened, read-only `status`/`config`/`rev-list`; porcelain v2 parser.
+  - `SessionReportBuilder` (pure): net outcome per item, Git cross-reference, timeline, statements.
+  - `SessionReportExporter`: Markdown and JSON.
+  - `DeveloperSessionService` (actor): start/stop (settle delay, Git baseline and final snapshot), rename, delete, report.
+- `Core/Cloud/CloudDiagnostics`: location classification, per-file status from resource values and lstat flags, folder diagnosis, removal statements. Metadata only.
+- `EventNormalizer`: `contentEvicted` / `contentDownloaded` when `SF_DATALESS` flips with unchanged identity, size and mtime.
+- `Database/SessionQueries`: sessions, the events window, placeholder counts from `snapshot_entries`, cloud events. Schema v4.
+- `AppEnvironment.sessions` (the demo environment has no Git). `AppModel`: active session, start/stop/rename/delete, `cloudDiagnosis`.
+- UI:
+  - `Features/Developer/DeveloperSessionsView`: session list, start sheet, report (tiles, statements, chart, changed files, untracked list, Git cards, gaps, export).
+  - Folders › Storage & cloud card; inspector Cloud section; menu-bar session items.
+  - The sidebar has no Coming Later screens left.

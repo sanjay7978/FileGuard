@@ -98,6 +98,8 @@ public struct InvestigationEngine: Sendable {
         case .removed: return "Left the monitored folder or was removed"
         case .movedIntoScope: return "Arrived in the monitored folder"
         case .transient: return "Existed briefly"
+        case .contentEvicted: return "Contents removed from this Mac; the file stayed in the folder as a cloud placeholder"
+        case .contentDownloaded: return "Contents downloaded to this Mac"
         }
     }
 

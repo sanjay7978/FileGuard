@@ -160,7 +160,8 @@ struct InterfaceModelTests {
 
     @Test func sidebarMarksUnbuiltScreensWithTheirPhase() {
         #expect(SidebarItem.available.allSatisfy { $0.plannedPhase == nil })
-        #expect(SidebarItem.comingLater.map(\.plannedPhase) == [8])
+        #expect(SidebarItem.comingLater.isEmpty)               // Phase 8 delivered the last planned screen
+        #expect(SidebarItem.available.contains(.developer))
         #expect(SidebarItem.available.contains(.recovery))
         #expect(SidebarItem.available.contains(.incidents))
         #expect(Set(SidebarItem.available).isDisjoint(with: SidebarItem.comingLater))

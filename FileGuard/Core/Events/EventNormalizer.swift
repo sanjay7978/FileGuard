@@ -230,7 +230,15 @@ public struct EventNormalizer: Sendable {
             // (a) Same identity at the same path: content or metadata change.
             if let o = old[p], o.identity == n.identity {
                 consumedOld.insert(p)
-                if n.kind != .directory && (o.size != n.size || o.modifiedNs != n.modifiedNs) {
+                if n.kind == .file && o.isDataless != n.isDataless && o.size == n.size && o.modifiedNs == n.modifiedNs {
+                    // Cloud placeholder state flipped on an otherwise unchanged file (ADR-0015). Read from lstat
+                    // flags only — the file is never opened, so nothing is downloaded.
+                    events.append(n.isDataless
+                        ? make(.contentEvicted, .observed, p, entry: n, evidence: ids,
+                               notes: ["The file is still here, but its contents are no longer stored on this Mac (cloud placeholder). This is not a deletion."])
+                        : make(.contentDownloaded, .observed, p, entry: n, evidence: ids,
+                               notes: ["The contents of this cloud file are now stored on this Mac."]))
+                } else if n.kind != .directory && (o.size != n.size || o.modifiedNs != n.modifiedNs) {
                     events.append(make(.modified, f.contains(.modified) ? .observed : .inferredHigh, p, entry: n,
                                        evidence: ids, notes: ["Size \(o.size) → \(n.size) bytes."]))
                 } else if o.mode != n.mode || (n.kind != .directory && o.changedNs != n.changedNs) {

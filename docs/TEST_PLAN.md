@@ -94,6 +94,28 @@
   - a moved-out file offers the Trash (low confidence); the backup search ranks the same-path copy first and ignores symlinks; restore from the backup leaves the backup untouched.
 - Not done: visual check of the new screens (computer control was unavailable at the end of the phase). Real Trash, Time Machine, external drives and iCloud were not exercised.
 
+## Phase 8 (executed)
+- Unit (`DeveloperSessionTests`, `CloudDiagnosticsTests`, `AppModelTests`, `InterfaceModelTests`):
+  - porcelain v2 parsing (spaces, renames with original path, conflicts, untracked, initial repository, entry cap);
+  - every configured filter neutralised, oddly named filters refuse Git, `/usr/bin/git` never a candidate, object IDs validated;
+  - net outcomes through renames, removal-then-recreate, temporary files, cloud-only and attribute-only changes; directories counted separately;
+  - Git comparison: newly / pre-existing / no longer changed / not observed, untracked changed files, ignored files, files outside the repository;
+  - pre-existing Git changes never reported as session changes; unavailable Git explained;
+  - gaps and truncation disclosed; no attribution wording; Markdown escaping and JSON round trip;
+  - database persistence, one session at a time, window bounds, delete keeps history;
+  - cloud location classification (no account names), fact / inference / unknown statements, eviction and download events vs a real edit;
+  - demo session over the demo folder without Git; sidebar has no Coming Later screens.
+- Integration (`DeveloperSessionIntegrationTests`, real Git and FSEvents in temp folders):
+  - hostile repository (content filter + fsmonitor hook + stale index): status correct, neither program runs, every `.git` file byte- and mtime-identical. A manual control run showed plain `git status` does run both;
+  - oddly named filter → Git not run; broken repository reported; shallow repository discovery ignoring symlinks;
+  - end-to-end session: modified, created/untracked, renamed, deleted, ignored, outside-repo and pre-existing files classified correctly; repository unchanged;
+  - Git skipped when the snapshot shows cloud placeholders; v3 → v4 migration keeps data.
+- Sandboxed app `--self-test`: Git status works inside the App Sandbox (Command Line Tools Git).
+- Not done:
+  - Git against a folder chosen through the open panel (security-scoped access inheritance by the Git child) was not verified;
+  - real iCloud Drive / File Provider eviction was not exercised (needs a signed-in provider);
+  - visual check covered only the Developer Sessions empty state and the start sheet (the window then sat on another Space, behind a full-screen app).
+
 ## Unit tests (Phase 7+, deterministic)
 - Normalizer: synthetic raw batches + fake stat results → expected normalized events (port S01–S28 as table-driven tests that don't depend on timing).
 - Identity matching: hard links, ambiguous candidates, inode reuse, case-only rename, NFC/NFD.

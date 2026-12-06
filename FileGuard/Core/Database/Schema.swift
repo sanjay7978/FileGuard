@@ -114,7 +114,23 @@ public enum Schema {
     ) WITHOUT ROWID;
     """)
 
-    public static let migrations: [Migration] = [v1, v2, v3]
+    public static let migrations: [Migration] = [v1, v2, v3, v4]
+
+    /// v4 — Phase 8 developer sessions (ADR-0015). The v1 `developer_sessions` placeholder was never written by any
+    /// release (verified: no code path inserted into it), so it is extended rather than replaced. Sessions are time
+    /// windows over `file_events`; `file_events.session_id` stays unused (events are never re-tagged).
+    static let v4 = Migration(version: 4, name: "developer-sessions", sql: """
+    ALTER TABLE developer_sessions ADD COLUMN git_enabled INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE developer_sessions ADD COLUMN git_baseline TEXT;   -- JSON [GitSnapshot] at start
+    ALTER TABLE developer_sessions ADD COLUMN git_final TEXT;      -- JSON [GitSnapshot] at stop
+    ALTER TABLE developer_sessions ADD COLUMN note TEXT;
+    CREATE TABLE developer_session_folders(
+        session_id INTEGER NOT NULL REFERENCES developer_sessions(id) ON DELETE CASCADE,
+        folder_id TEXT NOT NULL,
+        PRIMARY KEY(session_id, folder_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX developer_sessions_started ON developer_sessions(started_at);
+    """)
 
     /// v1 — Phase 3 initial schema. Times are REAL seconds since 1970 (UTC). Paths are relative to the
     /// monitored folder. Nullable columns mean "genuinely unknown" (never invented).

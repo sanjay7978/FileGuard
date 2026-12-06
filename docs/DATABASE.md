@@ -28,6 +28,14 @@ Times are REAL seconds since 1970 (UTC). Paths are relative to the monitored fol
 
 Versioning settings are stored under the `settings` key `versioning.settings` (JSON). The quota counts distinct objects (deduplicated bytes).
 
+## Schema v4 (Phase 8)
+| Table | Purpose |
+|---|---|
+| `developer_sessions` | (v1 placeholder, never written before) + `git_enabled`, `git_baseline` (JSON), `git_final` (JSON), `note`; index on `started_at`. `ended_at IS NULL` = running |
+| `developer_session_folders` | session → folder (CASCADE), WITHOUT ROWID |
+
+Sessions are time windows: reports query `file_events` by folder and `observed_at`. `file_events.session_id` stays unused. Placeholder counts read `snapshot_entries.file_flags & SF_DATALESS`.
+
 ## Migrations
 `Migrator` applies versions above `PRAGMA user_version` in order, each in its own transaction, logging to `schema_migrations`. It refuses a database newer than the app. Tested: a synthetic v2 (`ALTER TABLE … ADD COLUMN` + backfill) preserves v1 data, and an older migrator refuses the v2 file without modifying it. The Phase 2 `folders.json` is imported once (renamed `.imported`). Phase 2 checkpoint files are discarded, so those folders re-baseline; history was in memory in Phase 2, so there was nothing to migrate.
 

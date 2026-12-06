@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 ### Added
+- Phase 8: developer sessions and cloud diagnostics (ADR-0015, ADR-0016).
+  - Developer Sessions screen (replaces the Coming Later placeholder): start/stop a named session over chosen folders; one at a time; it survives restarts; menu-bar start/stop.
+  - Session report built only from stored events: net per-file outcome (created, modified, moved/renamed, removed, temporary, attributes, cloud state), counts, timeline chart, gaps and truncation disclosed, fixed "not attributed to any app or agent" statement. Export to Markdown or JSON.
+  - Optional read-only Git comparison (start vs stop): no optional locks, fsmonitor and content filters disabled, real Git only (never `/usr/bin/git`), skipped when a repository contains cloud placeholders or an oddly named filter; untracked files changed during the session; changes that existed before the session are not reported as session changes.
+  - Cloud diagnostics: storage location (iCloud Drive, File Provider vendor without the account name, network/external volume), placeholder counts from the snapshot, new `content-evicted` / `content-downloaded` events (local copy removed vs downloaded, never a removal), per-file cloud state in the inspector; every statement labelled Confirmed / Likely / Unknown.
+  - Schema v4 (`developer_sessions` columns, `developer_session_folders`). The sandbox self-test now checks Git. Endpoint Security research (ADR-0016): not implemented, no new entitlement. 224 tests.
 - Phase 7: safe recovery and opt-in versioning (ADR-0014).
   - Recovery screen: availability assessment (still exists / FileGuard copies / maybe in the Trash / backup copy / unknown / none), guided Trash and Time Machine, backup-folder search.
   - Restore preview with a chosen destination, conflict names "(restored N)", an exclusive rename that never overwrites, SHA-256 verification and recorded history.

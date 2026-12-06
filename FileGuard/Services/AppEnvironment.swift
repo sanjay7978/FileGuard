@@ -17,14 +17,17 @@ public struct AppEnvironment: Sendable {
     public let incidents: IncidentService
     /// Opt-in versioning (RecoveryEngine's FileGuard-managed copies).
     public let versions: VersionStore
+    /// DeveloperSessionEngine (named sessions, optional read-only Git comparison).
+    public let sessions: DeveloperSessionService
     /// A problem found while composing the environment (e.g. database recovered or unavailable).
     public let startupIssue: FileGuardError?
 
     public init(configuration: AppConfiguration, monitoring: any FileMonitoringService, history: any HistoryStore,
                 settings: SettingsStore, folderAccess: FolderAccessManager, database: FileGuardDatabase,
                 startupIssue: FileGuardError? = nil, seedDemoHistory: Bool = false, incidents: IncidentService? = nil,
-                versions: VersionStore? = nil) {
+                versions: VersionStore? = nil, sessions: DeveloperSessionService? = nil) {
         self.database = database
+        self.sessions = sessions ?? DeveloperSessionService(database: database)
         self.versions = versions ?? VersionStore(database: database, dataDirectory: configuration.dataDirectory)
         self.incidents = incidents ?? IncidentService(database: database, notifier: RecordingNotifier())
         self.seedDemoHistory = seedDemoHistory
@@ -74,7 +77,8 @@ public struct AppEnvironment: Sendable {
         return AppEnvironment(configuration: configuration, monitoring: MockMonitoringService(history: database, interval: interval),
                               history: database, settings: settings, folderAccess: FolderAccessManager(),
                               database: database, seedDemoHistory: seedHistory,
-                              versions: VersionStore(database: database, dataDirectory: demoData))
+                              versions: VersionStore(database: database, dataDirectory: demoData),
+                              sessions: DeveloperSessionService(database: database, git: nil))
     }
 
     public static func make(configuration: AppConfiguration, settings: SettingsStore = SettingsStore(),

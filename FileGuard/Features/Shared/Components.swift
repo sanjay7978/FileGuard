@@ -17,6 +17,8 @@ extension FileEventKind {
         case .removed: "minus.circle.fill"
         case .movedIntoScope: "arrow.down.circle.fill"
         case .transient: "sparkle"
+        case .contentEvicted: "icloud.and.arrow.up"
+        case .contentDownloaded: "icloud.and.arrow.down"
         }
     }
 
@@ -27,6 +29,7 @@ extension FileEventKind {
         case .renamed, .moved, .hardLinkCreated: .purple
         case .removed: .orange
         case .transient: .gray
+        case .contentEvicted, .contentDownloaded: .teal
         }
     }
 
@@ -37,7 +40,7 @@ extension FileEventKind {
         case .modified, .metadataChanged, .replaced: "Changed"
         case .renamed, .moved: "Renamed / moved"
         case .removed: "Removed"
-        case .transient: "Other"
+        case .transient, .contentEvicted, .contentDownloaded: "Other"
         }
     }
 }
@@ -306,6 +309,13 @@ enum Fmt {
     static func ago(_ d: Date, now: Date = Date()) -> String { relative.localizedString(for: d, relativeTo: now) }
     static func bytes(_ n: Int64?) -> String { n.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—" }
     static func name(_ path: String) -> String { (path as NSString).lastPathComponent }
+    /// "1 h 05 min", "12 min 03 s", "40 s".
+    static func duration(_ from: Date, _ to: Date) -> String {
+        let s = max(0, Int(to.timeIntervalSince(from)))
+        if s >= 3600 { return String(format: "%d h %02d min", s / 3600, (s % 3600) / 60) }
+        if s >= 60 { return String(format: "%d min %02d s", s / 60, s % 60) }
+        return "\(s) s"
+    }
     static func parent(_ path: String) -> String {
         let p = (path as NSString).deletingLastPathComponent
         return p.isEmpty ? "Top level" : p

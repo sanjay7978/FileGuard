@@ -13,6 +13,7 @@ final class FakeFileSystem: FileSystemProbe, @unchecked Sendable {
         var ctime: Int64 = 1
         var mode: UInt32 = 0o644
         var unreadable = false
+        var flags: UInt32 = 0
     }
 
     private let lock = NSLock()
@@ -34,7 +35,7 @@ final class FakeFileSystem: FileSystemProbe, @unchecked Sendable {
             let links = UInt64(nodes.values.filter { $0.identity == n.identity }.count)
             _ = key
             return .entry(FileEntry(path: path, identity: n.identity, kind: n.kind, size: n.size,
-                                    modifiedNs: n.mtime, changedNs: n.ctime, linkCount: links, mode: n.mode))
+                                    modifiedNs: n.mtime, changedNs: n.ctime, linkCount: links, mode: n.mode, fileFlags: n.flags))
         }
     }
 
@@ -98,6 +99,15 @@ final class FakeFileSystem: FileSystemProbe, @unchecked Sendable {
         lock.withLock {
             guard let (k, _) = lookup(path) else { return }
             nodes[k]!.mode = mode; nodes[k]!.ctime = bump()
+        }
+    }
+
+    /// Cloud eviction / download: only SF_DATALESS and ctime change (identity, size and mtime stay).
+    func setDataless(_ path: String, _ value: Bool) {
+        lock.withLock {
+            guard let (k, _) = lookup(path) else { return }
+            nodes[k]!.flags = value ? nodes[k]!.flags | 0x4000_0000 : nodes[k]!.flags & ~0x4000_0000
+            nodes[k]!.ctime = bump()
         }
     }
 

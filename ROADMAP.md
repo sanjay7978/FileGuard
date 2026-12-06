@@ -11,8 +11,8 @@ Full tasks and acceptance criteria per phase: [docs/MASTER_SPEC.md](docs/MASTER_
 | 4 | Native user interface (10 screens + menu bar) | 3 | Complete (Incidents/Recovery/Developer screens are labelled placeholders for Phases 6–8) |
 | 5 | File investigation engine (rename/move reconstruction) | 3, 4 | Complete |
 | 6 | Smart protection & anomaly detection — **first usable MVP** | 5 | Complete (MVP review: docs/MVP_REVIEW.md; beta: docs/BETA_PLAN.md — internal round 0 done, external testers pending) |
-| 7 | Safe recovery & optional versioning | 6 | **Complete — awaiting approval** (ADR-0014) |
-| 8 | Developer sessions & cloud diagnostics | 6 | Not started |
+| 7 | Safe recovery & optional versioning | 6 | Complete (ADR-0014) |
+| 8 | Developer sessions & cloud diagnostics | 6 | **Complete — awaiting approval** (ADR-0015; process attribution researched, not implemented: ADR-0016) |
 | 9 | Security, reliability & performance | 7, 8 | Not started |
 | 10 | Beta testing & public release | 9 | Not started |
 

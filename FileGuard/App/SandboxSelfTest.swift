@@ -80,12 +80,31 @@ enum SandboxSelfTest {
         let found = (try? await database.searchFiles(FileSearchQuery(text: "a.txt"))) ?? []
         report["sqlite"] = stored == ev.count && found.first?.record.currentPath == "sub/b.txt" ? "ok (\(stored) events, search follows rename)" : "MISMATCH"
         report["checkpoint"] = await database.loadCheckpoint(folder.id) != nil ? "ok" : "MISSING"
+        // 3. Phase 8: read-only Git status inside the sandbox (optional: "unavailable" when no real Git is installed).
+        report["git"] = await gitCheck(base.appendingPathComponent("repo", isDirectory: true))
         let pass = checks.allSatisfy(\.1) && report["bookmark"] == "ok" && report["sqlite"]?.hasPrefix("ok") == true
-            && report["checkpoint"] == "ok"
+            && report["checkpoint"] == "ok" && report["git"]?.hasPrefix("fail") != true
         report["result"] = pass ? "pass" : "fail"
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             print(String(decoding: data, as: UTF8.self))
         }
         return pass ? 0 : 1
+    }
+
+    /// Creates a disposable repository in the container (setup only), then checks that GitInspector reads it.
+    private static func gitCheck(_ repo: URL) async -> String {
+        guard let git = GitInspector.locate() else { return "unavailable (no Git installed)" }
+        do {
+            try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: git.executable)
+            p.arguments = ["init", "-q", repo.path]
+            try p.run(); p.waitUntilExit()
+            guard p.terminationStatus == 0 else { return "fail: git init exited \(p.terminationStatus)" }
+            try Data("x".utf8).write(to: repo.appendingPathComponent("new file.txt"))
+        } catch { return "fail: setup \(error.localizedDescription)" }
+        let s = await git.snapshot(folderID: UUID(), folderRoot: canonicalPath(repo), repoPath: "")
+        if let why = s.unavailableReason { return "fail: \(why)" }
+        return s.entries.contains { $0.path == "new file.txt" && $0.change == .untracked } ? "ok (\(git.executable))" : "fail: unexpected status \(s.entries)"
     }
 }

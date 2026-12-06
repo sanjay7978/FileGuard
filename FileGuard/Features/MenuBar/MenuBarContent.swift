@@ -23,6 +23,15 @@ struct MenuBarContent: View {
 
         Divider()
 
+        if let s = model.activeSession {
+            Text("● Session running: \(s.name)")
+            Button("Stop Session and Show Report") { Task { await model.stopActiveSession(); show(.developer) } }
+        } else {
+            Button("Start Developer Session…") { show(.developer) }
+        }
+
+        Divider()
+
         Button("Find a File…") { show(.search) }
             .keyboardShortcut("f", modifiers: [.command, .shift])
         Button("Open Dashboard") { show(.dashboard) }

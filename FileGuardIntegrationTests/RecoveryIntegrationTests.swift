@@ -89,7 +89,7 @@ struct RecoveryIntegrationTests {
             #expect(await old.schemaVersion == 2)
         }
         let db = try FileGuardDatabase.open(at: url)
-        #expect(await db.schemaVersion == 3)
+        #expect(await db.schemaVersion == Schema.migrations.count)
         #expect(try await db.count() == 1)
         #expect(try await db.searchFiles(FileSearchQuery(text: "keep")).count == 1)
         #expect(try await db.incident(id: i.id)?.title == "kept")

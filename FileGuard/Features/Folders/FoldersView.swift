@@ -23,6 +23,7 @@ struct FoldersView: View {
             }
             Divider()
             HSplitOrStack {
+                StorageCard(folder: selected)
                 ExclusionsCard()
                 AllGapsCard()
             }
@@ -143,6 +144,64 @@ private struct AllGapsCard: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Where the selected folder's files live and what FileGuard can (and can't) tell about their cloud state (ADR-0015).
+private struct StorageCard: View {
+    @Environment(AppModel.self) private var app
+    let folder: FolderStatus?
+    @State private var diagnosis: CloudFolderDiagnosis?
+
+    var body: some View {
+        Card("Storage & cloud", systemImage: "icloud") {
+            if let d = diagnosis { Text(d.location.title).font(.caption).foregroundStyle(.secondary) }
+        } content: {
+            if let folder, folder.folder.origin == .demo {
+                HStack(spacing: 4) { DemoBadge(); Text("Demo folder — not a real location.").foregroundStyle(.secondary) }
+            } else if folder == nil {
+                Text("Select a folder to see where its files are stored.").foregroundStyle(.secondary)
+            } else if let d = diagnosis {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(d.statements) { StatementRow(statement: $0) }
+                    }
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .task(id: "\(folder?.id.uuidString ?? "")|\(app.dataVersion / 20)|\(folder?.state.title ?? "")") {
+            diagnosis = nil
+            if let folder { diagnosis = await app.cloudDiagnosis(for: folder) }
+        }
+    }
+}
+
+/// One diagnostic statement with its basis (Confirmed / Likely / Unknown) shown explicitly.
+struct StatementRow: View {
+    let statement: DiagnosticStatement
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(statement.basis.label)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(color.opacity(0.15), in: .capsule)
+                .foregroundStyle(color)
+                .frame(width: 74, alignment: .leading)
+            Text(statement.text).font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var color: Color {
+        switch statement.basis {
+        case .fact: .green
+        case .inference: .blue
+        case .unknown: .gray
         }
     }
 }

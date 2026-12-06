@@ -139,7 +139,7 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
                 recordID = try insertRecord(e, status: .present)
             }
 
-        case .modified, .metadataChanged:
+        case .modified, .metadataChanged, .contentEvicted, .contentDownloaded:
             if let r = try presentRecord(e.folderID, e.path) {
                 try touch(r, e)
                 recordID = r
