@@ -25,11 +25,13 @@ _Date: 2026-12-08. Phase 10. Prepared from what was actually run on the build Ma
 
 | File | Size | SHA-256 |
 |---|---|---|
-| `FileGuard-0.1.0-beta.1.dmg` | 3.1 MB | `a7cc09a0b2dccc46f62008999be09227a825107b559f97958ec5abfcecc99385` |
-| `FileGuard-0.1.0-beta.1.zip` | 2.8 MB | `21e79d723116d276cf5a2c6f2f1f0ad0390a1dee39e476c1dbde463867cd1e5b` |
+| `FileGuard-0.1.0-beta.1.dmg` | 3.1 MB | `d225efacc10e78a6c2cf9100216fed8e4c40eb5b89f8783262eadfef3443d335` |
+| `FileGuard-0.1.0-beta.1.zip` | 2.8 MB | `a0c4315dbca090baed99a19b0190b0d99054546c5788bb896789d445cdd197ec` |
 | App binary (inside both) | — | `1a09f1502e5a763d674cb07ec14a2cf516c547393c459970b91a4182648c1ed8` |
 
-`BUILD_INFO.txt` records: version 0.1.0 (1), label beta.1, Swift 6.3.3, SDK 26.5, arm64, signature `adhoc`, notarized **no**, source `ec87abd` **with uncommitted changes**. The artifacts were built before the Phase 10 changes were committed, so **rebuild after committing** (`scripts/release.sh beta.1`). The binary hash will be identical if nothing in the source changes.
+`BUILD_INFO.txt` records: version 0.1.0 (1), label beta.1, Swift 6.3.3, SDK 26.5, arm64, signature `adhoc`, notarized **no**, source **`f1a869d` (clean)**.
+
+Rebuilt from the committed source by the owner on 2026-12-08. The app binary hash is identical to the earlier pre-commit build, which confirms that builds are reproducible. Only the archive hashes changed, because the archives contain timestamps.
 
 ## Code signing and notarization (investigated; see docs/RELEASE.md)
 
