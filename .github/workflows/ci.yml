@@ -1,0 +1,27 @@
+# Build and test on GitHub-hosted macOS runners. No signing, notarization or publishing happens here.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcode-select -p
+          swift --version
+      - name: Build (release, warnings shown)
+        run: scripts/build.sh release
+      - name: Test (unit + integration)
+        run: scripts/test.sh
+      - name: Bundle (ad-hoc signed) and in-sandbox self-test
+        run: |
+          scripts/build-app.sh release
+          build/FileGuard.app/Contents/MacOS/FileGuard --self-test

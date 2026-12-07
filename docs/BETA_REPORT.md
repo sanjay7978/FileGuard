@@ -28,5 +28,11 @@
 | 2 | Info | Searching "Assignment.pdf" also matches the current name "DBMS_Assignment.pdf" (it contains the text). The UI's "Previously named …" line correctly shows only the old name. | No change. The test expectation was corrected. |
 | 3 | Info | The atomic save in task 5 shows as "Replaced", which may puzzle non-technical testers. | The guide already explains it; watch for it in round 1 feedback. |
 
+## Release candidate check (Phase 10, 2026-12-08)
+- **Build and packaging.** The 0.1.0-beta.1 candidate was built with `scripts/release.sh` and every verifiable check in `scripts/verify-release.sh` passed: signature, exact entitlements, identical ZIP and DMG binaries, and an in-sandbox self-test of the packaged copy. Gatekeeper rejects it, as expected for a build that isn't notarized.
+- **Round 0 tasks still pass.** All 10 tasks pass on the candidate's code (`BetaRoundZeroTests`, part of the 242-test suite).
+- **Test race found and fixed.** Phase 9 made processing faster, and that exposed a race in task 7: the test reviewed the incident before the last 12 removals had arrived. The test now waits for all 62 removals.
+- **Installation guide updated.** On macOS 15+, an un-notarized download needs **Open Anyway** in Privacy & Security; Control-click › Open no longer works. INSTALL.md and BETA_TESTING.md say so.
+
 ## Round 1 — external testers
 **Status: not started.** Needs the owner to recruit 5–10 testers (docs/BETA_PLAN.md has the invitation text, schedule, measures and exit criteria). No external results exist, and none are claimed.

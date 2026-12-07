@@ -216,10 +216,14 @@ struct SessionReportView: View {
                     Banner(style: .demo, title: "Demo data", message: "This session covers the demo folder. Its changes are simulated, not real activity.")
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-                    StatTile(title: "Created", value: "\(report.count(.created))", systemImage: "plus.circle", tint: .green)
-                    StatTile(title: "Modified", value: "\(report.count(.modified))", systemImage: "pencil.circle", tint: .blue)
-                    StatTile(title: "Moved / renamed", value: "\(report.count(.moved))", systemImage: "arrow.right.circle", tint: .purple)
-                    StatTile(title: "Removed", value: "\(report.count(.removed))", systemImage: "minus.circle", tint: .orange)
+                    StatTile(title: "Created", value: "\(report.count(.created))", systemImage: "plus.circle", tint: .green,
+                             footnote: "new files")
+                    StatTile(title: "Modified", value: "\(report.count(.modified))", systemImage: "pencil.circle", tint: .blue,
+                             footnote: "contents changed")
+                    StatTile(title: "Moved / renamed", value: "\(report.count(.moved))", systemImage: "arrow.right.circle", tint: .purple,
+                             footnote: "new name or place")
+                    StatTile(title: "Removed", value: "\(report.count(.removed))", systemImage: "minus.circle", tint: .orange,
+                             footnote: "left the folder")
                     StatTile(title: "Temporary", value: "\(report.count(.temporary))", systemImage: "sparkle", tint: .gray,
                              footnote: "created and removed")
                 }

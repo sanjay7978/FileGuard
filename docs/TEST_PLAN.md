@@ -94,6 +94,20 @@
   - a moved-out file offers the Trash (low confidence); the backup search ranks the same-path copy first and ignores symlinks; restore from the backup leaves the backup untouched.
 - Not done: visual check of the new screens (computer control was unavailable at the end of the phase). Real Trash, Time Machine, external drives and iCloud were not exercised.
 
+## Phase 10 (executed)
+- `scripts/release.sh beta.1`: full suite (242 tests) → bundle → in-sandbox self-test → ZIP + DMG → `verify-release.sh`.
+  - All verifiable checks pass: checksums, identical binaries in ZIP and DMG, strict signature, hardened runtime, exact entitlements, icon, arm64, no local build paths, no networking APIs, self-test of the packaged copy.
+  - Gatekeeper rejects the quarantined copy, as expected for an un-notarized build.
+- **Reproducible builds:** two clean builds in the project folder, and a build from a fresh copy in another folder, gave byte-identical binaries.
+  - This found that the debug map leaked `/Users/<name>/…` paths, which `strings` didn't show; it is now fixed and checked.
+- **Build from source** from a clean copy (no caches): builds, self-test passes.
+- **Screenshots:** captured in demo mode (`--capture-screenshots`). This found two layout issues, now fixed: clipped Folders cards and uneven report tiles.
+- **Not done (needs a person):**
+  - first-launch "Open Anyway" on a quarantined download;
+  - installing into /Applications on a tester's Mac;
+  - external beta round 1;
+  - CI on GitHub (runs only after a push).
+
 ## Phase 9 (executed)
 - Unit (`ReliabilityUnitTests`, `DatabaseTests`):
   - user exclusion parsing (rejects "*", ".", ".."; 200-rule cap; editor round trip);

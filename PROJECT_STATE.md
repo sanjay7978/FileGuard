@@ -1,10 +1,29 @@
 # PROJECT_STATE.md
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-08_
 
 ## Current phase
-**Phase 9 — Security, reliability and performance: COMPLETE, awaiting the user's review and explicit approval.**
-Do NOT start Phase 10 until the user approves. Phases 0–8 are pushed (Phase 8 in 2f4af6d). Phase 9 is not committed yet.
+**Phase 10 — Beta testing and public release: PREPARED, awaiting owner actions and approval.** Nothing has been published.
+Phases 0–9 are pushed (Phase 9 in ec87abd). Phase 10 is not committed yet. Readiness report: docs/RELEASE_READINESS.md.
+
+### Phase 10 summary
+- **Release candidate 0.1.0-beta.1** built and verified locally (build/dist: DMG, ZIP, SHA256SUMS, BUILD_INFO).
+  - Ad-hoc signed with the hardened runtime and exact entitlements; **not notarized**: 0 signing identities on this Mac; needs the Apple Developer Program.
+  - Rebuild after committing.
+- **Reproducible release builds:** `ZERO_AR_DATE`, `-gnone`, `-oso_prefix`, `strip -S`. Byte-identical across clean builds and checkout folders.
+  - Found and fixed: the debug map had leaked `/Users/<name>/…` into the release binary.
+- **Scripts:** `scripts/release.sh`, `scripts/verify-release.sh`, `scripts/make-icon.swift` (app icon); `--capture-screenshots` (demo data).
+- **Docs:** INSTALL.md (macOS 15+ "Open Anyway"), new README, RELEASE.md (versioning, signing/notarization requirements, un-run publish commands), release notes draft, RESUME.md, SECURITY.md (supported versions, scope, response targets), CHANGELOG release section, beta plan/report updates.
+- **CI:** `.github/workflows/ci.yml` (build and test on macOS 15; no publishing). Not run yet, because it runs only after a push.
+- **Fixes:** onboarding accuracy (versions read contents only if opted in), Folders card clipping, uneven report tiles.
+- **Owner actions:**
+  1. choose a licence (MIT recommended);
+  2. approve pushing, tagging, the pre-release and tester distribution;
+  3. enable GitHub private vulnerability reporting;
+  4. confirm the SECURITY.md response times;
+  5. recruit 5–10 testers;
+  6. optional: Apple Developer ID for notarization;
+  7. optional: real-window screenshots of the new screens.
 
 ### Phase 9 summary
 - **Audits:** two read-only code audits (security/privacy; concurrency/integrity/lifecycle). Every finding was verified against the code, then fixed or documented: docs/SECURITY_REVIEW.md. Threat model: docs/THREAT_MODEL.md.
@@ -186,12 +205,13 @@ Do NOT start Phase 10 until the user approves. Phases 0–8 are pushed (Phase 8 
 - License choice (before any release).
 
 ## Next exact step (after approval)
-Commit and push Phase 9 (after approval). Then Phase 10 — Beta testing and public release (only after explicit approval): signing/notarization decisions, licence choice, external beta round 1 (owner recruits testers). Candidate follow-up: compact snapshot memory for very large folders.
+Commit Phase 10, then push (needs approval; this also starts CI). After the owner picks a licence, add it, then rebuild with `scripts/release.sh beta.1` from the clean commit. Only on explicit approval: tag and create the GitHub pre-release (commands in docs/RELEASE.md), and send the DMG to testers. Candidate follow-up: compact snapshot memory for very large folders; notarization once a Developer ID exists.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.
 
 ## Last verified build/test results (MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+- **Phase 10 (2026-12-08):** `scripts/test.sh` **242 tests in 39 suites passed**; `scripts/release.sh beta.1` passed with all verifiable release checks (Gatekeeper "rejected" as expected: not notarized); reproducible binary `1a09f150…c1ed8` from two different checkout folders.
 - **Phase 9 (2026-12-07):** release build 0 warnings; `scripts/test.sh` **242 tests in 39 suites passed, 4 consecutive runs** (after fixing a test race found by repeated runs); `--self-test` pass (including Git); entitlements unchanged; in-sandbox benchmarks at 2,000 / 20,000 / 100,000 files (docs/PERFORMANCE.md).
 - **Phase 8 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **224 tests in 36 suites passed, 3 consecutive runs**; `--self-test` pass, including Git in the sandbox; entitlements unchanged (sandbox, user-selected read-write, app-scope bookmarks).
 - **Phase 7 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **203 tests in 33 suites passed, 3 consecutive runs**; signed sandboxed bundle with user-selected read-write; `--self-test` pass.

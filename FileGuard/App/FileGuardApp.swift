@@ -22,6 +22,16 @@ struct FileGuardApp: App {
             AppDelegate.model = m
             return
         }
+        if let dir = ScreenshotCapture.outputDirectory() {
+            let m = ScreenshotCapture.makeModel()
+            _model = State(initialValue: m)
+            AppDelegate.model = m
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))   // let applicationDidFinishLaunching apply --appearance
+                exit(await ScreenshotCapture.run(model: m, to: dir))
+            }
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("--benchmark") {
             // The window shows the benchmark's own model (disposable data in the container), never the real database.
             let bench = SandboxBenchmark.compose()
@@ -63,8 +73,6 @@ struct FileGuardApp: App {
                 .environment(model)
         }
         .defaultSize(width: 1180, height: 760)
-        // The benchmark measures the window-open state, so the window must be presented at launch there.
-        .defaultLaunchBehavior(ProcessInfo.processInfo.arguments.contains("--benchmark") ? .presented : .automatic)
         .windowResizability(.contentMinSize)
         .commands { AppCommands(model: model) }
 

@@ -22,13 +22,17 @@ struct FoldersView: View {
                 table
             }
             Divider()
-            HSplitOrStack {
-                StorageCard(folder: selected)
-                ExclusionsCard()
-                AllGapsCard()
+            // Three equal-width cards side by side; the area scrolls instead of clipping (Phase 10 fix: the stacked
+            // fallback overflowed its 280-pt area and cut off text).
+            ScrollView {
+                HStack(alignment: .top, spacing: 16) {
+                    StorageCard(folder: selected).frame(maxWidth: .infinity, alignment: .top)
+                    ExclusionsCard().frame(maxWidth: .infinity, alignment: .top)
+                    AllGapsCard().frame(maxWidth: .infinity, alignment: .top)
+                }
+                .padding(16)
             }
-            .padding(16)
-            .frame(maxHeight: 280)
+            .frame(height: 300)
         }
         .toolbar {
             ToolbarItemGroup {
@@ -103,18 +107,6 @@ struct FoldersView: View {
     }
 }
 
-/// Side by side when there is room, stacked otherwise.
-private struct HSplitOrStack<Content: View>: View {
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 16) { content() }.frame(minWidth: 640)
-            VStack(spacing: 16) { content() }
-        }
-    }
-}
-
-/// Built-in and user exclusions (Phase 9). Excluded items are not scanned, not recorded and not descended into.
 private struct ExclusionsCard: View {
     @Environment(AppModel.self) private var app
     @State private var text = ""
@@ -178,6 +170,7 @@ private struct AllGapsCard: View {
                         ForEach(app.gaps) { GapRow(gap: $0) }
                     }
                 }
+                .frame(height: 190)
             }
         }
     }
@@ -203,6 +196,7 @@ private struct StorageCard: View {
                         ForEach(d.statements) { StatementRow(statement: $0) }
                     }
                 }
+                .frame(height: 190)
             } else {
                 ProgressView().controlSize(.small)
             }

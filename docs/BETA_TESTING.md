@@ -17,10 +17,12 @@ A privacy-first "black box recorder" for folders you choose. It records when fil
 - macOS 15 or later (tested on Apple Silicon)
 - Xcode Command Line Tools (`xcode-select --install`), to build from source
 
-## Install (from a beta zip, if you received one)
-1. Check the checksum matches the one you were sent: `shasum -a 256 FileGuard-0.1.0-beta.1.zip`
-2. Unzip it and move **FileGuard.app** to Applications.
-3. The beta isn't notarized yet: Control-click the app, choose **Open**, then **Open** again.
+## Install (from a beta DMG or ZIP, if you received one)
+1. Check the download: `shasum -a 256 -c SHA256SUMS` (each line should say `OK`).
+2. Open the DMG and drag **FileGuard** to Applications (or unzip and move **FileGuard.app** there).
+3. The beta isn't notarized. The first time, macOS blocks it: click **Done**, then go to **System Settings › Privacy & Security** and click **Open Anyway**. On macOS 15+, Control-click › Open no longer works for this.
+
+Step-by-step with troubleshooting: [INSTALL.md](INSTALL.md).
 
 ## Install (from source)
 ```bash
@@ -30,7 +32,7 @@ scripts/test.sh            # optional: runs the automated tests (~10 s)
 scripts/build-app.sh       # builds build/FileGuard.app
 open build/FileGuard.app
 ```
-The beta isn't notarized yet. If macOS blocks it, Control-click the app, choose **Open**, and confirm. You can also move `build/FileGuard.app` to `/Applications`.
+A build you make yourself opens directly (it carries no download quarantine). You can also move `build/FileGuard.app` to `/Applications`.
 
 Want to look around safely first? Run `open build/FileGuard.app --args --demo`. Demo mode uses simulated data that is clearly labelled and never saved.
 

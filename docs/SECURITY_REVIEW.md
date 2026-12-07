@@ -33,6 +33,12 @@ No critical issues were found. The one high-severity issue (a failed COMMIT brea
 | S8 | Low | Git binaries from user-writable locations; `.git` symlink followed | Binaries must be owned by root or the user and not group/world-writable; `.git` checked with `lstat` | `repositoryDiscoveryIsShallowAndSkipsSymlinks` |
 | S9 | Info | Version object path trusted the database value | Fixed: 64-hex validation | `versionObjectPathsCannotEscape` |
 
+### Found during release preparation (Phase 10)
+
+| # | Severity | Finding | Outcome | Check |
+|---|---|---|---|---|
+| R1 | Medium (privacy) | The release binary embedded absolute build paths (`/Users/<name>/Desktop/…`) in its debug map (`N_OSO` stabs). These are invisible to `strings`, but anyone downloading the app could read the builder's user name and folder layout | Fixed: release builds are compiled without debug info (`-gnone`), use `-oso_prefix`, and are stripped with `strip -S`. Builds are now also identical across checkout folders | `verify-release.sh` checks the raw bytes and the symbol table for `/Users/…`, `/private/var/folders/…` and debug-map paths |
+
 ### Accepted / not changed
 
 - **Same-user attacker with write access to Homebrew's Git or to monitored folders.** Out of scope for a sandboxed app (see the threat model's residual risks).

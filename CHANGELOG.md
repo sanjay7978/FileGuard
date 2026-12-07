@@ -4,6 +4,16 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 ### Added
+- Phase 10 (release preparation): app icon; clearer onboarding; installation guide (docs/INSTALL.md); professional README; reproducible release builds (`ZERO_AR_DATE`, byte-identical binaries verified); `scripts/release.sh` (ZIP + DMG + SHA256SUMS + BUILD_INFO) and `scripts/verify-release.sh`; release process with signing/notarization requirements (docs/RELEASE.md); CI workflow (build + test on macOS 15); security policy with scope and response times; screenshots tool (`--capture-screenshots`, demo data only); release readiness report.
+### Fixed
+- Folders: the three bottom cards stacked and clipped their text; they are now side by side in a scrolling area.
+- Developer session report: uneven tile heights.
+- Onboarding said FileGuard never reads file contents; it now explains that only opt-in versions do.
+
+## [0.1.0-beta.1] — release candidate, not yet published
+First beta: everything below (Phases 0–9) plus the Phase 10 items above. Not notarized (ad-hoc signed). See docs/RELEASE_NOTES_0.1.0-beta.1.md.
+
+### Added (Phases 0–9)
 - Phase 9: security, reliability and performance.
   - Two code audits, every finding verified then fixed: docs/SECURITY_REVIEW.md.
   - Threat model: docs/THREAT_MODEL.md. In-sandbox benchmark (`--benchmark`) with measurements against the targets: docs/PERFORMANCE.md.

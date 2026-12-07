@@ -5,7 +5,8 @@
 ## Status
 | Step | Status |
 |---|---|
-| Beta build tooling (`scripts/package-beta.sh`, version 0.1.0 "beta") | ✅ ready |
+| Beta build tooling (`scripts/release.sh beta.1` → verified DMG + ZIP + SHA256SUMS + BUILD_INFO) | ✅ ready (Phase 10) |
+| Installation guide for testers (docs/INSTALL.md, incl. "Open Anyway" for the un-notarized build) | ✅ ready (Phase 10) |
 | Tester guide (docs/BETA_TESTING.md) | ✅ ready |
 | Feedback channels (GitHub issue forms: bug, alert feedback, usability) | ✅ ready (go live with the next push) |
 | Internal round 0 (all 10 guide tasks on the real engine) | ✅ done — see docs/BETA_REPORT.md |
@@ -16,15 +17,15 @@
 - 3–4 students (assignments, cloud-synced folders)
 - 2–3 developers who use AI coding tools
 - 1–2 people with large photo or media folders
-- Must have macOS 15+ and be comfortable building from source (until signing is solved)
+- Must have macOS 15+ on Apple silicon. No need to build from source: the DMG works after one "Open Anyway" (the build isn't notarized; see docs/INSTALL.md)
 
 ## Invitation (for the owner to send)
-> Hi! I'm building FileGuard, a privacy-first Mac app that records what happens to files in folders you choose (renames, moves, deletions), helps you find a file by any old name, and alerts you when lots of files change at once. It never reads file contents and never uploads anything. Would you try an early beta for two weeks? It takes about 15 minutes to set up and try 10 short tasks; after that it just runs. Guide: https://github.com/sanjay7978/FileGuard/blob/main/docs/BETA_TESTING.md
+> Hi! I'm building FileGuard, a privacy-first Mac app that records what happens to files in folders you choose (renames, moves, deletions), helps you find a file by any old name, and alerts you when lots of files change at once. Monitoring never reads file contents (optional versions do, only if you turn them on), and nothing is ever uploaded. Would you try an early beta for two weeks? It takes about 15 minutes to set up and try 10 short tasks; after that it just runs. Guide: https://github.com/sanjay7978/FileGuard/blob/main/docs/BETA_TESTING.md
 
 ## Schedule
 | Day | What |
 |---|---|
-| 0 | Send the zip (or build-from-source steps) and the guide |
+| 0 | Send the DMG + SHA256SUMS, docs/INSTALL.md and the guide (only after the owner approves distributing the build) |
 | 1–2 | Testers do the 10 tasks and report blockers |
 | 3–13 | Normal use. Collect alert feedback (false alarms or misses) |
 | 14 | Short questionnaire (USER_VALIDATION_PLAN.md › Beta validation) and optional 15-minute call |
