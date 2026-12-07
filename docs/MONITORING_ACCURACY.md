@@ -110,3 +110,14 @@ Formal benchmarks (100k-item trees, 10-minute idle, search latency) are Phase 9.
 - Cloud: "Local copy removed (still in folder)" is observed (the `SF_DATALESS` flag set on the same file); it is not a deletion.
   - Whether a provider synced a removal to the cloud, or finished uploading, is inferred or unknown unless macOS reports it.
   - Provider names come from folder locations; account names are not shown.
+
+## Reliability properties (Phase 9, tested)
+- **Exclusions you add** ("Ignored items") are never recorded.
+  - Changing the list rescans each folder with a new baseline.
+  - Changes to items that you exclude and later include again are unknown from before the change (no events are invented for them).
+- **After an unexpected quit or crash,** FileGuard resumes from its last checkpoint.
+  - macOS replays the raw events since then. Events already stored are recognised by their raw FSEvents IDs and are not stored twice.
+  - Changes made while FileGuard wasn't running are found by the replay or the verification rescan.
+- **When FileGuard's disk is full,** changes are kept in memory (up to 100,000 events) and retried every 5 seconds. The status shows "Limited monitoring" until they are saved. Overflow beyond that is recorded as a gap.
+- **When an external drive is disconnected,** the folder becomes Unavailable, with a gap and an incident. When it is reconnected, monitoring resumes and the gap is closed.
+- **After sleep or App Nap,** FSEvents delivers changes made in the meantime. Timers (removal grace periods) may run later, so a removal can be recorded a little later than it was observed. Real sleep/wake was not exercised in tests (see TEST_PLAN).

@@ -64,7 +64,8 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
             try c.execute("PRAGMA auto_vacuum = INCREMENTAL")
         }
         if path != ":memory:" { try c.execute("PRAGMA journal_mode = WAL") }
-        try c.execute("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY")
+        // secure_delete=FAST: deleted rows are overwritten in pages already being written (retention, clear) at no extra I/O.
+        try c.execute("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA secure_delete = FAST")
         let check = try c.first("PRAGMA quick_check") { $0.string(0) } ?? "no result"
         guard check == "ok" else { throw SQLiteError(code: SQLITE_CORRUPT, message: check, sql: "PRAGMA quick_check") }
         try migrator.migrate(c, now: now)
@@ -84,20 +85,47 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     }
 
     public var schemaVersion: Int { db.userVersion }
-    public var pendingWriteCount: Int { retryBuffer.count }
 
     // MARK: - Event persistence
 
-    public func append(_ events: [FileEvent]) throws {
-        guard !events.isEmpty || !retryBuffer.isEmpty else { return }
+    public func append(_ events: [FileEvent]) throws { _ = try storeNew(events) }
+
+    /// Like `append`, but returns which of `events` were newly stored. Replays (same raw FSEvents ids as a stored
+    /// event) are skipped and not returned, so callers don't feed them to incidents, versions or the UI again.
+    @discardableResult
+    public func storeNew(_ events: [FileEvent]) throws -> [FileEvent] {
+        guard !events.isEmpty || !retryBuffer.isEmpty else { return [] }
         let batch = retryBuffer + events
+        let incoming = Set(events.map(\.id))
+        var stored: [FileEvent] = []
         do {
             try db.transaction {
-                for e in batch { try write(e) }
+                stored = []
+                for e in batch where try write(e) && incoming.contains(e.id) { stored.append(e) }
                 try writeLostEventGaps(now: batch.last?.observedAt ?? Date())
             }
             retryBuffer.removeAll()
             lostEventsByFolder.removeAll()
+            return stored
+        } catch let error as SQLiteError where !Self.isStorageError(error) && batch.count > 1 {
+            // A failure that isn't "storage unavailable" (e.g. a constraint) must not hold back the other events:
+            // write them one by one; only the failing ones stay buffered for retry (bounded below). Phase 9 fix.
+            var failed: [FileEvent] = []
+            stored = []
+            for e in batch {
+                do {
+                    if try db.transaction({ try write(e) }), incoming.contains(e.id) { stored.append(e) }
+                } catch { failed.append(e) }
+            }
+            retryBuffer = failed
+            if retryBuffer.count > maxRetryBuffer {
+                let overflow = retryBuffer.prefix(retryBuffer.count - maxRetryBuffer)
+                for e in overflow { lostEventsByFolder[e.folderID, default: 0] += 1 }
+                retryBuffer.removeFirst(overflow.count)
+            }
+            Log.database.error("\(failed.count, privacy: .public) event(s) could not be written and are kept for retry: \(String(describing: error), privacy: .private)")
+            if !failed.isEmpty { throw FileGuardError.storageFailure(underlying: String(describing: error)) }
+            return stored
         } catch {
             retryBuffer = batch
             if retryBuffer.count > maxRetryBuffer {
@@ -105,10 +133,19 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
                 for e in overflow { lostEventsByFolder[e.folderID, default: 0] += 1 }
                 retryBuffer.removeFirst(overflow.count)
             }
-            Log.database.error("Event write failed, \(self.retryBuffer.count, privacy: .public) buffered: \(String(describing: error), privacy: .public)")
+            Log.database.error("Event write failed, \(self.retryBuffer.count, privacy: .public) buffered: \(String(describing: error), privacy: .private)")
             throw FileGuardError.storageFailure(underlying: String(describing: error))
         }
     }
+
+    /// Errors that mean "storage unavailable right now" (retry later) rather than "this data can't be written".
+    static func isStorageError(_ e: SQLiteError) -> Bool {
+        [SQLITE_FULL, SQLITE_IOERR, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_CANTOPEN, SQLITE_READONLY, SQLITE_NOMEM, SQLITE_PROTOCOL]
+            .contains(e.code & 0xFF)
+    }
+
+
+    public var pendingWriteCount: Int { retryBuffer.count }
 
     /// Retries buffered events. Returns true when nothing is left unsaved.
     @discardableResult
@@ -126,7 +163,17 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     }
 
     /// Writes one event and updates the file record it belongs to. Runs inside the caller's transaction.
-    private func write(_ e: FileEvent) throws {
+    /// Returns false when the event is a replay that is already stored (nothing written).
+    @discardableResult
+    private func write(_ e: FileEvent) throws -> Bool {
+        // After a crash, monitoring resumes from the last checkpoint and macOS replays the same raw events: they are
+        // re-derived with new UUIDs. The raw FSEvents IDs identify them, so a replay is never stored twice (Phase 9).
+        if !e.sourceEventIDs.isEmpty,
+           try db.scalarInt("""
+               SELECT count(*) FROM file_events WHERE folder_id = ? AND path = ? AND kind = ? AND source_event_ids = ? LIMIT 1
+               """, [e.folderID, e.path, e.kind.rawValue, e.sourceEventIDs.map(String.init).joined(separator: ",")]) > 0 {
+            return false
+        }
         let now = e.observedAt
         var recordID: Int64?
         switch e.kind {
@@ -197,6 +244,7 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
                   e.identity?.device, e.identity?.inode, e.observedAt,
                   e.sourceEventIDs.isEmpty ? nil : e.sourceEventIDs.map(String.init).joined(separator: ","),
                   e.rawFlags, e.size, e.modifiedAt, Self.encodeNotes(e.notes), e.origin.rawValue])
+        return true
     }
 
     // MARK: Record helpers
@@ -476,7 +524,7 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
             return FolderCheckpoint(folderID: folderID, rootPath: head.0, volumeUUID: head.1, lastEventID: head.2,
                                     savedAt: head.3, snapshot: SnapshotStore(entries), pending: pending)
         } catch {
-            Log.database.error("Checkpoint unreadable: \(String(describing: error), privacy: .public)")
+            Log.database.error("Checkpoint unreadable: \(String(describing: error), privacy: .private)")
             return nil
         }
     }
@@ -589,17 +637,21 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
 
     // MARK: - Clearing, retention, maintenance, integrity
 
-    /// "Clear history": forgets all events, records, names and gaps, then VACUUMs so the data is really
-    /// removed from disk. Monitoring state (folders, checkpoints, snapshots) is kept.
+    /// "Clear history": forgets all events, records, names, gaps, incidents, recovery records and developer sessions,
+    /// then VACUUMs and truncates the WAL so the data is really removed from disk (not left in the -wal file).
+    /// Monitoring state (folders, checkpoints, the current file list) is kept: it is needed to keep monitoring and is
+    /// deleted when a folder is removed. Stored versions have their own "Delete All Versions" control.
     public func removeAll() throws {
         try db.transaction {
-            for t in ["incident_events", "incidents", "file_events", "record_paths", "name_index", "recovery_records", "file_records", "monitoring_gaps"] {
+            for t in ["incident_events", "incidents", "file_events", "record_paths", "name_index", "recovery_records", "file_records",
+                      "monitoring_gaps", "developer_session_folders", "developer_sessions"] {
                 try db.run("DELETE FROM \(t)")
             }
         }
         retryBuffer.removeAll()
         lostEventsByFolder.removeAll()
         try db.execute("VACUUM")
+        try? db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     }
 
     public var sizeInBytes: Int64 {
@@ -611,11 +663,22 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
 
     /// Deletes history older than the policy allows and, if the database is still too large, the oldest
     /// events until it fits. Present (existing) file records and monitoring state are never deleted.
-    public func applyRetention(_ policy: RetentionPolicy, now: Date = Date()) throws -> RetentionReport {
+    /// - Parameter maxChunks: bounds the work done in one call (each chunk is ≤10,000 / 5,000 events), so the
+    ///   database actor isn't held for long and event writes can interleave. `report.complete` says whether more
+    ///   remains; the engine calls again until it is complete (Phase 9 fix).
+    public func applyRetention(_ policy: RetentionPolicy, now: Date = Date(), maxChunks: Int = .max) throws -> RetentionReport {
         var report = RetentionReport()
         report.bytesBefore = sizeInBytes
         let cutoff = now.addingTimeInterval(-Double(max(1, policy.maxAgeDays)) * 86_400)
-        report.eventsDeleted = try deleteEvents("observed_at < ?", [cutoff])
+        var budget = maxChunks
+        let aged = try deleteEvents("observed_at < ?", [cutoff], maxChunks: budget)
+        report.eventsDeleted = aged.deleted
+        budget -= aged.chunks
+        if !aged.done {
+            report.complete = false
+            report.bytesAfter = sizeInBytes
+            return report
+        }
         report.gapsDeleted = try db.transaction { () -> Int in
             try db.run("DELETE FROM monitoring_gaps WHERE detected_at < ?", [cutoff])
             let gaps = db.changes
@@ -626,6 +689,8 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
         var guardrail = 0
         while sizeInBytes > policy.maxDatabaseBytes && guardrail < 10_000 {
             guardrail += 1
+            if budget <= 0 { report.complete = false; break }
+            budget -= 1
             let n = try db.transaction { () -> Int in
                 try db.run("DELETE FROM file_events WHERE id IN (SELECT id FROM file_events ORDER BY observed_at, id LIMIT 5000)")
                 return db.changes
@@ -642,16 +707,18 @@ public actor FileGuardDatabase: HistoryStore, CheckpointPersistence {
     }
 
     /// Deletes in chunks so a large purge never holds the write lock for long.
-    private func deleteEvents(_ predicate: String, _ args: [SQLBindable]) throws -> Int {
-        var total = 0
-        while true {
+    private func deleteEvents(_ predicate: String, _ args: [SQLBindable], maxChunks: Int = .max) throws -> (deleted: Int, chunks: Int, done: Bool) {
+        var total = 0, chunks = 0
+        while chunks < maxChunks {
+            chunks += 1
             let n = try db.transaction { () -> Int in
                 try db.run("DELETE FROM file_events WHERE id IN (SELECT id FROM file_events WHERE \(predicate) LIMIT 10000)", args)
                 return db.changes
             }
             total += n
-            if n < 10_000 { return total }
+            if n < 10_000 { return (total, chunks, true) }
         }
+        return (total, chunks, false)
     }
 
     /// Removed/merged records with no remaining events and last seen before `date`.

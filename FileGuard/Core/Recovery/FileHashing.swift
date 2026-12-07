@@ -21,13 +21,19 @@ public enum FileHashing {
         return hex(hasher.finalize())
     }
 
-    /// Copies `source` to a NEW file `destination` (O_CREAT|O_EXCL|O_NOFOLLOW, mode 0600) while hashing.
+    /// Copies `source` to a NEW file `destination` (O_CREAT|O_EXCL, mode 0600) while hashing.
     /// Fails if `destination` exists. Returns (sha256, bytes).
-    public static func copyHashing(from source: String, to destination: String) throws -> (String, Int64) {
-        let src = open(source, O_RDONLY | O_NOFOLLOW)
+    /// - `sourceNoFollowAny`: refuse a symlink in ANY component of `source` (O_NOFOLLOW_ANY), not just the last one.
+    ///   Used for files inside monitored folders, whose roots are canonical (realpath) paths.
+    /// - The destination is always opened with O_NOFOLLOW_ANY (callers pass canonical folders).
+    /// - `finalMode`: applied with fchmod on the open descriptor (never by path, which could follow a swapped symlink).
+    public static func copyHashing(from source: String, to destination: String, sourceNoFollowAny: Bool = false,
+                                   finalMode: mode_t = 0o600) throws -> (String, Int64) {
+        // Note: O_NOFOLLOW and O_NOFOLLOW_ANY must not be combined (open returns EINVAL); _ANY covers the last component too.
+        let src = open(source, O_RDONLY | (sourceNoFollowAny ? O_NOFOLLOW_ANY : O_NOFOLLOW))
         guard src >= 0 else { throw HashError.cannotOpen(errno) }
         defer { close(src) }
-        let dst = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        let dst = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY, 0o600)
         guard dst >= 0 else { throw HashError.cannotOpen(errno) }
         var ok = false
         defer {
@@ -53,6 +59,7 @@ public enum FileHashing {
             total += Int64(n)
         }
         guard fsync(dst) == 0 else { throw HashError.writeFailed(errno) }
+        if finalMode != 0o600 { guard fchmod(dst, finalMode) == 0 else { throw HashError.writeFailed(errno) } }
         ok = true
         return (hex(hasher.finalize()), total)
     }

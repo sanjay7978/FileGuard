@@ -7,12 +7,14 @@ public actor DeveloperSessionService {
         case alreadyActive(name: String)
         case noFolders
         case notFound
+        case stopping
 
         public var errorDescription: String? {
             switch self {
             case .alreadyActive(let n): "The session “\(n)” is still running. Stop it before starting another."
             case .noFolders: "Choose at least one monitored folder for the session."
             case .notFound: "That session no longer exists."
+            case .stopping: "The session is already being stopped."
             }
         }
     }
@@ -30,6 +32,8 @@ public actor DeveloperSessionService {
     /// Waited after "Stop" so changes made just before it are delivered (FSEvents latency + normalisation).
     let settleDelay: Duration
     let now: @Sendable () -> Date
+    private var starting = false
+    private var stopping: Set<Int64> = []
 
     public init(database: FileGuardDatabase, git: GitInspector? = GitInspector.locate(), settleDelay: Duration = .milliseconds(1500),
                 now: @escaping @Sendable () -> Date = Date.init) {
@@ -47,6 +51,10 @@ public actor DeveloperSessionService {
 
     public func start(name: String, folders: [FolderInput], compareGit: Bool) async throws -> DeveloperSession {
         guard !folders.isEmpty else { throw SessionError.noFolders }
+        // Reserved before any await: a double "Start" can't create two running sessions (Phase 9 fix).
+        guard !starting else { throw SessionError.alreadyActive(name: "a session that is starting") }
+        starting = true
+        defer { starting = false }
         if let a = try await database.activeSession() { throw SessionError.alreadyActive(name: a.name) }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let start = now()
@@ -58,6 +66,9 @@ public actor DeveloperSessionService {
 
     /// Stops a session: waits `settleDelay` for in-flight events, then records the end and the final Git status.
     public func stop(_ id: Int64, folders: [FolderInput]) async throws -> DeveloperSession {
+        guard !stopping.contains(id) else { throw SessionError.stopping }
+        stopping.insert(id)
+        defer { stopping.remove(id) }
         guard let s = try await database.session(id) else { throw SessionError.notFound }
         guard s.isActive else { return s }
         try? await Task.sleep(for: settleDelay)

@@ -274,3 +274,31 @@ struct DatabaseBenchmarks {
         #expect(deltaSave < fullSave)
     }
 }
+
+@Suite("Database failure recovery (Phase 9)")
+struct DatabaseFailureTests {
+    func fev(_ folder: UUID, _ path: String, ino: UInt64) -> FileEvent {
+        FileEvent(folderID: folder, kind: .created, confidence: .observed, path: path, itemKind: .file,
+                  identity: FileIdentity(device: 1, inode: ino), observedAt: Date(), origin: .live)
+    }
+
+    /// A real "disk full" (SQLITE_FULL via max_page_count): the batch is all-or-nothing and kept for retry.
+    @Test func diskFullKeepsTheWholeBatchForRetry() async throws {
+        let ws = try TemporaryWorkspace()
+        let db = try FileGuardDatabase.open(at: ws.url.appendingPathComponent("full.sqlite"))
+        let folder = MonitoredFolder(displayName: "W", path: "/W", addedAt: Date(), origin: .live)
+        try await db.upsertFolder(folder)
+        let pages = try await db._scalar("PRAGMA page_count")
+        try await db._execute("PRAGMA max_page_count = \(pages)")
+        let big = (0..<400).map { fev(folder.id, "dir/" + String(repeating: "x", count: 200) + "\($0).txt", ino: UInt64($0 + 1)) }
+        await #expect(throws: FileGuardError.self) { try await db.append(big) }
+        #expect(try await db._scalar("SELECT count(*) FROM file_events") == 0)
+        #expect(await db.pendingWriteCount == 400)
+        try await db._execute("PRAGMA max_page_count = 1073741823")             // space is available again
+        #expect(await db.flushPendingWrites())
+        #expect(try await db.count() == 400)
+        try await db.append([fev(folder.id, "after.txt", ino: 9999)])               // the connection still works
+        #expect(try await db.count() == 401)
+    }
+
+}

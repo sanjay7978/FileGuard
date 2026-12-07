@@ -330,11 +330,13 @@ struct SessionReportView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = SessionReportExporter.suggestedFileName(report, format: format)
         panel.allowedContentTypes = [format == .json ? .json : UTType(filenameExtension: "md") ?? .plainText]
-        panel.message = "The report lists file paths and changes only — never file contents."
+        panel.message = "The report lists file paths and changes only — never file contents. It is saved readable by you only."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             // Never replace an existing file silently: the save panel already asked the user to confirm replacing.
             try SessionReportExporter.data(report, format: format).write(to: url, options: .atomic)
+            // The report lists file paths: readable by the user only.
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {
             exportError = error.localizedDescription
         }

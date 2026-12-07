@@ -63,7 +63,7 @@ public actor IncidentService {
         do {
             try await database.upsertIncident(incident, evidence: evidence)
         } catch {
-            Log.database.error("Incident save failed: \(String(describing: error), privacy: .public)")
+            Log.database.error("Incident save failed: \(String(describing: error), privacy: .private)")
         }
         let now = clock()
         if policy.shouldNotify(update, settings: detector.settings, now: now) {

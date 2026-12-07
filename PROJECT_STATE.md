@@ -1,10 +1,54 @@
 # PROJECT_STATE.md
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-07_
 
 ## Current phase
-**Phase 8 — Developer tools and cloud diagnostics: COMPLETE, awaiting the user's review and explicit approval.**
-Do NOT start Phase 9 until the user approves. Phases 0–7 are pushed (Phase 7 + beta preparation in 5897488). Phase 8 is not committed yet.
+**Phase 9 — Security, reliability and performance: COMPLETE, awaiting the user's review and explicit approval.**
+Do NOT start Phase 10 until the user approves. Phases 0–8 are pushed (Phase 8 in 2f4af6d). Phase 9 is not committed yet.
+
+### Phase 9 summary
+- **Audits:** two read-only code audits (security/privacy; concurrency/integrity/lifecycle). Every finding was verified against the code, then fixed or documented: docs/SECURITY_REVIEW.md. Threat model: docs/THREAT_MODEL.md.
+- **Data-safety fixes:**
+  - a failed COMMIT no longer breaks all later writes (high);
+  - no checkpoint ahead of stored events;
+  - crash replays are not stored twice and are not re-fed to incidents;
+  - one bad event no longer blocks the rest;
+  - storage retry timer while the disk is full;
+  - stop/start race; double add/start;
+  - Clear History really removes data (WAL truncate, secure_delete, sessions);
+  - partial version copies swept;
+  - `O_NOFOLLOW_ANY` for copies; `fchmod`; 0600 exports;
+  - private error logs;
+  - hardened Git binary and repository checks, and pipe deadlines.
+- **Visibility fix:** FSEvents sends nothing when the folder's own volume is force-detached, so each folder root is now checked every 5 s and a disconnected drive shows as Unavailable.
+- **Performance fixes:**
+  - incident detection was quadratic, now linear (40,000 removals: 11.9 s → 0.43 s);
+  - version capture runs off the actor with a bounded queue;
+  - retention runs in slices;
+  - UI updates are coalesced, and the Dashboard assigns only real changes (window-open editing CPU about halved);
+  - notification prompts no longer stall the pipeline.
+- **New features:**
+  - user exclusions (Folders › Ignored items; folders re-baselined on change);
+  - launch at login (SMAppService.mainApp, off by default, no helper);
+  - an 8 s quit watchdog with concurrent folder stop;
+  - `--benchmark` (in-sandbox, disposable data, sleep-guarded, runs marked invalid if the Mac sleeps);
+  - `--self-test` no longer opens the real database.
+- **Measurements:** docs/PERFORMANCE.md, raw data in docs/benchmarks/:
+  - idle CPU 0.08 %;
+  - menu-bar memory 74–85 MB at 20,000 files;
+  - worst main-thread stall 58 ms;
+  - search 3–6 ms at 100,000 events;
+  - a burst of 30,000 file operations stored in 8.7 s with no gaps.
+
+### Known limitations (Phase 9)
+- **Memory target (< 100 MB) not met** with the main window open (about +50 MB) or for very large trees: the snapshot costs about 1.3 MB per 1,000 items (145–175 MB at 100,000 files). It holds up to roughly 50,000 items in the menu bar. Reducing the snapshot is the main performance follow-up.
+- **Not exercised:**
+  - real sleep/wake;
+  - permission revocation in System Settings;
+  - a real `kill -9` (crash simulated in-process);
+  - soak runs longer than about 25 minutes.
+- The SwiftUI `Window` scene did not present when the app was launched with benchmark arguments, so the benchmark hosts `MainWindow` itself. Normal launches are unaffected.
+- Ordinary editing at 100,000 files costs 4.9 % CPU (window closed) for one change per second.
 
 ### Phase 8 summary (ADR-0015, ADR-0016)
 - Core/Developer:
@@ -142,12 +186,13 @@ Do NOT start Phase 9 until the user approves. Phases 0–7 are pushed (Phase 7 +
 - License choice (before any release).
 
 ## Next exact step (after approval)
-Commit and push Phase 8 (after approval). Then Phase 9 — Security, reliability and performance (only after explicit approval). External beta round 1 still needs the owner to recruit testers.
+Commit and push Phase 9 (after approval). Then Phase 10 — Beta testing and public release (only after explicit approval): signing/notarization decisions, licence choice, external beta round 1 (owner recruits testers). Candidate follow-up: compact snapshot memory for very large folders.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.
 
 ## Last verified build/test results (MacBook Air M3, macOS 27.2.1, Swift 6.3.3, CLT only)
+- **Phase 9 (2026-12-07):** release build 0 warnings; `scripts/test.sh` **242 tests in 39 suites passed, 4 consecutive runs** (after fixing a test race found by repeated runs); `--self-test` pass (including Git); entitlements unchanged; in-sandbox benchmarks at 2,000 / 20,000 / 100,000 files (docs/PERFORMANCE.md).
 - **Phase 8 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **224 tests in 36 suites passed, 3 consecutive runs**; `--self-test` pass, including Git in the sandbox; entitlements unchanged (sandbox, user-selected read-write, app-scope bookmarks).
 - **Phase 7 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **203 tests in 33 suites passed, 3 consecutive runs**; signed sandboxed bundle with user-selected read-write; `--self-test` pass.
 - **Phase 6 (2026-12-06):** release build 0 warnings; `scripts/test.sh` **187 tests in 30 suites passed, 3 consecutive runs**; `--self-test` pass.

@@ -65,6 +65,8 @@ public actor MockMonitoringService: FileMonitoringService {
     public func addFolder(at url: URL) throws -> MonitoredFolder { throw FileGuardError.unsupportedInDemoMode }
     public func relinkFolder(id: MonitoredFolder.ID, to url: URL) throws { throw FileGuardError.unsupportedInDemoMode }
     public func removeFolder(id: MonitoredFolder.ID) {}
+    public var userExclusions: ExclusionRules { ExclusionRules() }
+    public func setUserExclusions(_ rules: ExclusionRules) throws { throw FileGuardError.unsupportedInDemoMode }
 
     /// Emits the next scripted demo event (no-op unless monitoring). Returns it for tests.
     @discardableResult

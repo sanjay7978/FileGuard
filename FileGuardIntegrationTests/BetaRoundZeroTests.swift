@@ -118,9 +118,13 @@ struct BetaRoundZeroTests {
         for i in 0..<12 {
             try Data("x".utf8).write(to: s.url("Desktop/old\(i).txt"))
         }
-        #expect(await waitOnMain { app.recentEvents.contains { $0.path == "Desktop/old11.txt" } })
+        // Checked in the database (the system of record): the 50-item live feed is updated in coalesced steps.
+        #expect(await waitOnMain { ((try? await app.database.searchFiles(FileSearchQuery(text: "old11.txt"))) ?? []).count == 1 })
         for i in 0..<12 { try FileManager.default.moveItem(at: s.url("Desktop/old\(i).txt"), to: s.outside.appendingPathComponent("old\(i).txt")) }
-        #expect(await waitOnMain(timeout: .seconds(15)) { app.openIncidentCount == 1 && (app.incidents.first?.affectedCount ?? 0) >= 50 })
+        // Wait until ALL 62 removals (50 photos + 12 desktop files) are in the one incident before reviewing it. Waiting
+        // only for ">= 50" raced: the last removals could arrive after the review and the threshold change below,
+        // correctly opening a second incident (found in Phase 9).
+        #expect(await waitOnMain(timeout: .seconds(15)) { app.openIncidentCount == 1 && (app.incidents.first?.affectedCount ?? 0) >= 62 })
         let incident = try #require(app.incidents.first)
         #expect(incident.rule == .bulkRemoval && incident.explanation.contains("moved out of the folder (often to the Trash)"))
         #expect(await s.notifier.count - before == 1)
@@ -151,7 +155,13 @@ struct BetaRoundZeroTests {
         #expect(again.totalEventCount > eventsBefore)
         let final = try #require(try await again.database.searchFiles(FileSearchQuery(text: "Assignment.pdf")).first)
         #expect(final.record.currentPath == "Documents/College/DBMS_Final.pdf")      // still found by its FIRST name
-        #expect(again.incidents.count == 2)
+        if again.incidents.count != 2 {   // diagnostics for an intermittent failure (see PROJECT_STATE)
+            let after = (try? await again.database.events(matching: EventQuery(from: Date(timeIntervalSinceNow: -30), limit: 200))) ?? []
+            print("[beta0-diag] incidents: \(again.incidents.map { "\($0.rule.rawValue) n=\($0.affectedCount) \($0.status.rawValue) opened=\($0.openedAt.timeIntervalSince1970) samples=\($0.samplePaths.prefix(3))" })")
+            print("[beta0-diag] recent events: \(after.prefix(40).map { "\($0.kind.rawValue) \($0.path) \($0.confidence.rawValue) src=\($0.sourceEventIDs.count) at=\($0.observedAt.timeIntervalSince1970)" })")
+            print("[beta0-diag] gaps: \(again.gaps.prefix(5).map { "\($0.reason.rawValue) \($0.detail.prefix(80))" })")
+        }
+        #expect(again.incidents.count == 2, "\(again.incidents.map { "\($0.rule.rawValue) n=\($0.affectedCount) \($0.status.rawValue)" })")
 
         // Resource use for the whole session (test process: engine + database + models).
         var ru = rusage(); getrusage(RUSAGE_SELF, &ru)

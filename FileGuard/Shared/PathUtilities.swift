@@ -13,3 +13,20 @@ public func canonicalPath(_ path: String) -> String {
 }
 
 public func canonicalPath(_ url: URL) -> String { canonicalPath(url.path) }
+
+/// Like `canonicalPath`, but also for a path that doesn't exist yet: the nearest existing ancestor is resolved
+/// and the missing components are appended (so the result has no symlink components where the disk has them).
+public func canonicalPathAllowingMissing(_ path: String) -> String {
+    var existing = (path as NSString).standardizingPath
+    var missing: [String] = []
+    func exists(_ p: String) -> Bool {
+        guard let r = realpath(p, nil) else { return false }
+        free(r)
+        return true
+    }
+    while !exists(existing), existing != "/", !existing.isEmpty {
+        missing.insert((existing as NSString).lastPathComponent, at: 0)
+        existing = (existing as NSString).deletingLastPathComponent
+    }
+    return missing.reduce(canonicalPath(existing)) { ($0 as NSString).appendingPathComponent($1) }
+}

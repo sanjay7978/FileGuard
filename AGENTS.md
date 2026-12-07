@@ -41,6 +41,12 @@ Start simple; split into packages/targets only with a clear testing/architecture
 - UI (ADR-0011): no `.fixedSize(horizontal: false, vertical: true)` on text outside a scroll view (it breaks the window's minimum size); uniform row heights in live-updating `Table`/`List`; queries only in the database actor, debounced via `dataVersion`; demo data always labelled; unbuilt screens stay in "Coming Later" with their phase; verify a file exists before Reveal in Finder.
 - Investigation (ADR-0012): every step/finding cites evidence; no step without a stored event (own or parent folder); related files are candidates, never merged; only verified paths are revealable.
 - Developer sessions (ADR-0015): reports come only from stored events; never attribute a change to an app, tool or agent (no process evidence, ADR-0016); Git runs only through `GitInspector` (read-only, hardened, never `/usr/bin/git`, skipped with cloud placeholders); cloud diagnostics are metadata-only and label statements fact / inference / unknown; never download a cloud file.
+- Reliability (Phase 9, docs/SECURITY_REVIEW.md):
+  - never save a checkpoint while emitted events are unpersisted;
+  - feed only newly stored events (`storeNew`) to the UI, incidents and versions;
+  - mutate dictionary values by take-out/put-back in hot paths (`dict[k]!.mutate()` copies in debug builds);
+  - copy files with `O_NOFOLLOW_ANY` (never combined with `O_NOFOLLOW`: EINVAL);
+  - coalesce UI updates; new performance claims must come from `--benchmark` runs.
 - Recovery (ADR-0014): never overwrite (exclusive rename, "(restored N)" names); restore only after user approval to a user-chosen destination; verify by SHA-256 and record every outcome; versioning off until the user opts in per folder; never copy sensitive patterns or dataless files; never claim guaranteed recovery.
 - Incidents (ADR-0013): explain counts, span, threshold and benign causes; never use malware/ransomware/virus/attack wording; never act on files, apps or processes; alerts obey NotificationPolicy.
 - UI check: `open -n build/FileGuard.app --args --demo --appearance light|dark`.
@@ -57,6 +63,7 @@ App (SwiftPM, see ADR-0006; works with Command Line Tools only):
 - Bundle signed sandboxed app: `scripts/build-app.sh` → `build/FileGuard.app`
 - Run: `scripts/run.sh` (live) or `scripts/run.sh --demo` (simulated, clearly labelled data)
 - In-sandbox check (FSEvents + bookmarks inside the sandbox): `build/FileGuard.app/Contents/MacOS/FileGuard --self-test`
+- In-sandbox benchmark (disposable container data, never the real DB): `caffeinate -i -s open -n -W --stdout out.json build/FileGuard.app --args --benchmark --files 20000 --idle-seconds 600 --burst 10000` (see docs/PERFORMANCE.md; a run with a system sleep reports itself INVALID)
 - Manual-test fixtures: `scripts/create-test-workspace.sh [path] [--reset]` (default `~/FileGuardTestWorkspace`)
 - Logs: `log stream --predicate 'subsystem == "io.github.sanjay7978.fileguard"' --level debug`
 - Phase 0 PoC build: `cd poc/fsevents-poc && swift build -c release`

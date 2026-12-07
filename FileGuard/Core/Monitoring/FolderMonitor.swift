@@ -12,6 +12,9 @@ public actor FolderMonitor {
         public var removalGrace: TimeInterval = 1.0
         public var tickInterval: Duration = .milliseconds(250)
         public var checkpointInterval: TimeInterval = 15
+        /// How often the folder root itself is checked. FSEvents sends NOTHING when the folder's own volume is
+        /// force-detached (verified with a disk image on macOS 27), so without this the folder would look monitored.
+        public var rootCheckInterval: TimeInterval = 5
         public var retryInterval: Duration = .seconds(15)
         public init() {}
     }
@@ -40,6 +43,14 @@ public actor FolderMonitor {
     private var volumeUUID: String?
     private var verifyAfterHistory = false
     private var dirty = false
+    /// Event batches handed to the sink but not yet persisted. While > 0 the snapshot and `lastEventID` are ahead of
+    /// stored history, so no checkpoint is saved (a crash then replays events instead of losing them). Phase 9 fix.
+    private var emitsInFlight = 0
+    /// Set by stop(). start() re-checks it after its awaits, so a stop that arrives mid-start isn't undone by a
+    /// stream created afterwards (Phase 9 fix: that leaked a running FSEvents stream for a removed folder).
+    private var stopRequested = false
+    private var rootIdentity: FileIdentity?
+    private var lastRootCheck = Date.distantPast
     /// True until a full snapshot has been saved successfully (then only deltas are written).
     private var needsFullSave = true
     private var lastSave = Date.distantPast
@@ -72,6 +83,7 @@ public actor FolderMonitor {
     /// afterwards; normalization is idempotent, so replaying already-scanned state is harmless.
     public func start() async {
         guard source == nil else { return }
+        stopRequested = false
         retry?.cancel(); retry = nil
         await setState(.scanning)
         guard case .entry(let rootEntry) = probe.stat(root), rootEntry.kind == .directory else {
@@ -79,6 +91,8 @@ public actor FolderMonitor {
             return
         }
         let now = clock()
+        rootIdentity = rootEntry.identity
+        lastRootCheck = now
         volumeUUID = fseventsDatabaseUUID(forDevice: rootEntry.identity.device)
         var gaps: [MonitoringGap] = []
         let since: UInt64
@@ -115,6 +129,7 @@ public actor FolderMonitor {
             }
             verifyAfterHistory = false
         }
+        guard !stopRequested else { return }
         lastEventID = since
         do {
             try startSource(since: since)
@@ -184,9 +199,16 @@ public actor FolderMonitor {
 
     /// Safe shutdown: drain queued events, keep pending removals in the checkpoint, save.
     public func stop() async {
+        stopRequested = true
         retry?.cancel(); retry = nil
         await stopSource()
         ticker?.cancel(); ticker = nil
+        // Let a batch that is still being persisted finish (bounded), so the final checkpoint isn't skipped.
+        for _ in 0..<500 where emitsInFlight > 0 { try? await Task.sleep(for: .milliseconds(10)) }
+        if emitsInFlight > 0 {
+            // Events are still being stored: no checkpoint (it would be ahead of history). They are replayed next launch.
+            Log.monitoring.notice("Stop: \(self.emitsInFlight, privacy: .public) batch(es) still being stored; final checkpoint skipped")
+        }
         await saveCheckpoint()
     }
 
@@ -324,6 +346,17 @@ public actor FolderMonitor {
         normalizer = n
         if !removed.isEmpty { dirty = true }
         await emit(removed)
+        if now.timeIntervalSince(lastRootCheck) >= options.rootCheckInterval {
+            lastRootCheck = now
+            let ok: Bool
+            if case .entry(let e) = probe.stat(root), e.kind == .directory, e.identity == rootIdentity { ok = true } else { ok = false }
+            if !ok {
+                Log.monitoring.notice("Folder root missing or replaced; checking it")
+                await checkRoot()
+                if case .entry(let e) = probe.stat(root), e.kind == .directory { rootIdentity = e.identity }
+                return
+            }
+        }
         if dirty && now.timeIntervalSince(lastSave) >= options.checkpointInterval { await saveCheckpoint() }
     }
 
@@ -331,7 +364,7 @@ public actor FolderMonitor {
     /// On failure the checkpoint simply stays older (events are replayed rather than lost) and the next
     /// save is a full one, so no snapshot change can be skipped.
     private func saveCheckpoint() async {
-        guard var n = normalizer, lastEventID > 0 else { return }
+        guard emitsInFlight == 0, var n = normalizer, lastEventID > 0 else { return }
         let change: SnapshotChange
         if needsFullSave {
             change = .full(Array(n.snapshot.entries.values))
@@ -350,7 +383,7 @@ public actor FolderMonitor {
             lastSave = clock()
         } catch {
             needsFullSave = true
-            Log.monitoring.error("Checkpoint save failed: \(String(describing: error), privacy: .public)")
+            Log.monitoring.error("Checkpoint save failed: \(String(describing: error), privacy: .private)")
         }
     }
 
@@ -361,6 +394,8 @@ public actor FolderMonitor {
 
     private func emit(_ events: [FileEvent]) async {
         guard !events.isEmpty else { return }
+        emitsInFlight += 1
+        defer { emitsInFlight -= 1 }
         await sink(.events(events))
         await sink(.state(state, trackedItems: trackedItemCount))
     }

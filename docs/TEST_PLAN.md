@@ -94,6 +94,46 @@
   - a moved-out file offers the Trash (low confidence); the backup search ranks the same-path copy first and ignores symlinks; restore from the backup leaves the backup untouched.
 - Not done: visual check of the new screens (computer control was unavailable at the end of the phase). Real Trash, Time Machine, external drives and iCloud were not exercised.
 
+## Phase 9 (executed)
+- Unit (`ReliabilityUnitTests`, `DatabaseTests`):
+  - user exclusion parsing (rejects "*", ".", ".."; 200-rule cap; editor round trip);
+  - 50,000-event incident burst well under 5 s, with linear scaling measured;
+  - sliding window trim and distinct counts;
+  - Broadcast never leaves a subscriber on an older value (stress, 50 rounds);
+  - retention in bounded slices;
+  - version object paths can't escape;
+  - a failed COMMIT doesn't break later transactions;
+  - a failing event doesn't hold back its batch and is retried;
+  - replayed events are not stored twice and create no phantom record.
+- Integration (`ReliabilityIntegrationTests`, `DatabaseFailureTests`; real FSEvents, temp folders, small `hdiutil` disk images, no sudo):
+  - user exclusions apply, persist across relaunch and can be removed;
+  - four concurrent adds of one folder add it once;
+  - removing a folder while it starts leaves no stream or checkpoint;
+  - crash simulation (stale checkpoint, abandoned monitor, change made while down): nothing lost or duplicated;
+  - **external drive force-detached** → Unavailable, gap and "Limited monitoring"; re-attached → resumes, gap closed, new changes recorded (this found that FSEvents sends nothing when the folder's own volume disappears, so a periodic root check was added);
+  - **real disk full** (6 MB volume holding FileGuard's data, filled) → visible failure; after freeing space all 300 changes are stored by the retry timer without new activity;
+  - SQLITE_FULL via `max_page_count` → all-or-nothing batch kept, saved later;
+  - Clear History leaves no cleared name in `history.sqlite`, `-wal` or `-shm`;
+  - a file reached through a symlinked folder is never copied;
+  - partial version copies are swept.
+- Existing suites updated deliberately (not weakened):
+  - `aBatchIsAllOrNothing` became `aFailingEventDoesNotHoldBackItsBatch` (new design: good events saved, the failing one kept for retry);
+  - beta round 0 task 7 checks the database instead of the 50-item live feed, which is now coalesced;
+  - the crash test waits between create and rename so they are separate events.
+- Benchmarks: docs/PERFORMANCE.md (in-sandbox `--benchmark`, full scale and 100,000 files; `DatabaseBenchmarks` at 100,000 events).
+- `--self-test` passes (including Git); release build 0 warnings.
+- Not done:
+  - real sleep/wake (no automation without user interaction);
+  - permission revocation in System Settings (simulated in earlier phases via unreadable folders and unresolvable bookmarks);
+  - a real `kill -9` of the app process (crash simulated in-process);
+  - long-run soak beyond about 25 minutes.
+- **Intermittent failure, diagnosed and fixed (test race, not a product bug).** Beta round-0 sometimes found three incidents after relaunch. Diagnostics printed on failure showed:
+  1. task 7 continued as soon as the incident reached 50 files and marked it reviewed;
+  2. the last 12 desktop removals arrived about 50 ms later, after the review and after task 9 lowered the threshold to 10;
+  3. so they correctly opened a new incident.
+
+  Phase 9's faster pipeline changed the timing. The test now waits for all 62 removals (a stricter check). Four consecutive full runs pass.
+
 ## Phase 8 (executed)
 - Unit (`DeveloperSessionTests`, `CloudDiagnosticsTests`, `AppModelTests`, `InterfaceModelTests`):
   - porcelain v2 parsing (spaces, renames with original path, conflicts, untracked, initial repository, entry cap);

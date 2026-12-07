@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Read-only Git status (ADR-0015). Runs a real `git` binary with options that stop it from writing to the
@@ -27,22 +28,39 @@ public struct GitInspector: Sendable {
 
     /// The first installed Git, or nil (then Git comparison is shown as unavailable, never faked).
     public static func locate(candidates: [String] = candidates) -> GitInspector? {
-        candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map(GitInspector.init(executable:))
+        candidates.first { FileManager.default.isExecutableFile(atPath: $0) && isTrustedBinary($0) }.map(GitInspector.init(executable:))
+    }
+
+    /// A Git binary is used only if it (after resolving links, as Homebrew installs a link) is a regular file owned by
+    /// root or the current user and not writable by group or others.
+    static func isTrustedBinary(_ path: String) -> Bool {
+        var st = stat()
+        guard let real = realpath(path, nil) else { return false }
+        defer { free(real) }
+        guard stat(real, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return false }
+        return (st.st_uid == 0 || st.st_uid == getuid()) && (st.st_mode & (S_IWGRP | S_IWOTH)) == 0
+    }
+
+    /// A repository marker: `.git` is a real directory, or a regular `gitdir:` file (worktrees), never a symlink.
+    static func hasRepositoryMarker(_ dir: String) -> Bool {
+        var st = stat()
+        guard lstat(dir + "/.git", &st) == 0 else { return false }
+        let t = st.st_mode & S_IFMT
+        return t == S_IFDIR || t == S_IFREG
     }
 
     /// Repositories at the folder root or one level below it (folder-relative paths; "" = the folder itself).
     /// Detection only checks for a `.git` entry; it does not run Git. Hidden folders are skipped.
     public static func repositories(in folderRoot: String, limit: Int = 20) -> [String] {
         let fm = FileManager.default
-        if fm.fileExists(atPath: folderRoot + "/.git") { return [""] }
+        if hasRepositoryMarker(folderRoot) { return [""] }
         guard let children = try? fm.contentsOfDirectory(atPath: folderRoot) else { return [] }
         return children.sorted().filter { name in
             guard !name.hasPrefix(".") else { return false }
-            var isDir: ObjCBool = false
             let p = folderRoot + "/" + name
             // lstat semantics: never follow a symlinked child out of the folder.
             guard (try? fm.attributesOfItem(atPath: p)[.type] as? FileAttributeType) == .typeDirectory else { return false }
-            return fm.fileExists(atPath: p + "/.git", isDirectory: &isDir)
+            return hasRepositoryMarker(p)
         }.prefix(limit).map { $0 }
     }
 
@@ -193,29 +211,42 @@ public struct GitInspector: Sendable {
         do { try p.run() } catch {
             return .failure(Failure(exitStatus: -1, message: "Git could not be started (\(error.localizedDescription))."))
         }
-        let timer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        let timedOut = DataBox()
+        let timer = DispatchWorkItem { if p.isRunning { timedOut.data = Data([1]); p.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
-        // Drain stderr concurrently so a chatty Git can't block on a full pipe.
-        let errBox = DataBox()
-        let errDone = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { errBox.data = err.fileHandleForReading.readDataToEndOfFile(); errDone.signal() }
-        var data = Data()
-        var truncated = false
-        let h = out.fileHandleForReading
-        while true {
+        // Read both pipes with handlers (never a blocking read loop): if a stray child process kept a pipe open after
+        // Git exited or was stopped, we stop waiting after a short deadline instead of hanging (Phase 9 fix).
+        let outBox = DataBox(), errBox = DataBox()
+        let outEOF = DispatchSemaphore(value: 0), errEOF = DispatchSemaphore(value: 0)
+        let truncatedBox = DataBox()
+        out.fileHandleForReading.readabilityHandler = { h in
             let chunk = h.availableData
-            if chunk.isEmpty { break }
-            if data.count < limit { data.append(chunk.prefix(limit - data.count)) }
-            if data.count >= limit { truncated = true }
+            if chunk.isEmpty { h.readabilityHandler = nil; outEOF.signal(); return }
+            if outBox.data.count < limit { outBox.data.append(chunk.prefix(limit - outBox.data.count)) }
+            if outBox.data.count >= limit { truncatedBox.data = Data([1]) }
+        }
+        err.fileHandleForReading.readabilityHandler = { h in
+            let chunk = h.availableData
+            if chunk.isEmpty { h.readabilityHandler = nil; errEOF.signal(); return }
+            if errBox.data.count < 4096 { errBox.data.append(chunk.prefix(4096 - errBox.data.count)) }
         }
         p.waitUntilExit()
         timer.cancel()
-        errDone.wait()
+        let outDone = outEOF.wait(timeout: .now() + 2) == .success
+        let errDone = errEOF.wait(timeout: .now() + 1) == .success
+        out.fileHandleForReading.readabilityHandler = nil
+        err.fileHandleForReading.readabilityHandler = nil
+        if !outDone {   // the handler may still run: don't touch its buffer
+            return .failure(Failure(exitStatus: -3, message: "Git's output didn't finish (a helper process kept it open)."))
+        }
+        var data = outBox.data   // safe: the handler signalled EOF and was removed
+        let truncated = !truncatedBox.data.isEmpty
         if p.terminationReason == .uncaughtSignal {
-            return .failure(Failure(exitStatus: -2, message: "Git did not finish within \(Int(timeout)) seconds."))
+            return .failure(Failure(exitStatus: -2, message: timedOut.data.isEmpty ? "Git stopped unexpectedly (signal \(p.terminationStatus))."
+                                                                                  : "Git did not finish within \(Int(timeout)) seconds."))
         }
         guard p.terminationStatus == 0 else {
-            let msg = String(decoding: errBox.data.prefix(400), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let msg = errDone ? String(decoding: errBox.data.prefix(400), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : ""
             return .failure(Failure(exitStatus: p.terminationStatus, message: msg.isEmpty ? "Git exited with status \(p.terminationStatus)." : "Git: \(msg)"))
         }
         if truncated, let last = data.lastIndex(of: 0) { data = data.prefix(last) }   // drop a partial record

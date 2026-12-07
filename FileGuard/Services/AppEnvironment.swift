@@ -54,7 +54,7 @@ public struct AppEnvironment: Sendable {
             database = try FileGuardDatabase.open(at: configuration.databaseURL)
             if let r = database.recovery { issue = .databaseRecovered(backupName: r.backupURL.lastPathComponent) }
         } catch {
-            Log.database.fault("Database unavailable: \(String(describing: error), privacy: .public)")
+            Log.database.fault("Database unavailable: \(String(describing: error), privacy: .private)")
             issue = .storageFailure(underlying: String(describing: error))
             database = try! FileGuardDatabase.inMemory()   // schema is static: only fails on programmer error
         }

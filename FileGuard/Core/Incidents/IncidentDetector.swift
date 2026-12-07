@@ -22,6 +22,37 @@ public struct IncidentDetector: Sendable {
         let flags: UInt32?
     }
 
+    /// A time-ordered sliding window with O(1) amortised append/trim and a distinct-path count (Phase 9: the
+    /// previous copy-on-every-event arrays made bursts quadratic inside the monitoring pipeline).
+    struct TimeWindow: Sendable {
+        private var items: [Item] = []
+        private var head = 0
+        private var pathCounts: [String: Int] = [:]
+        var count: Int { items.count - head }
+        var distinctPaths: Int { pathCounts.count }
+        var all: ArraySlice<Item> { items[head...] }
+
+        mutating func append(_ i: Item) {
+            items.append(i)
+            pathCounts[i.path, default: 0] += 1
+        }
+
+        /// Drops items observed before `cutoff` (from the oldest end; input is in observation order).
+        mutating func trim(before cutoff: Date) {
+            while head < items.count, items[head].at < cutoff {
+                let p = items[head].path
+                if let c = pathCounts[p], c > 1 { pathCounts[p] = c - 1 } else { pathCounts[p] = nil }
+                head += 1
+            }
+            if head > 1024 && head * 2 > items.count {
+                items.removeFirst(head)
+                head = 0
+            }
+        }
+    }
+
+    typealias Touched = [Key: (wasNew: Bool, previousSeverity: IncidentSeverity?, newEvidence: [UUID])]
+
     struct Group: Sendable {
         var incident: Incident
         var paths: Set<String>
@@ -45,9 +76,9 @@ public struct IncidentDetector: Sendable {
     }
 
     public var settings: DetectionSettings
-    private var windows: [Key: [Item]] = [:]
+    private var windows: [Key: TimeWindow] = [:]
     private var groups: [Key: Group] = [:]
-    private var activity: [MonitoredFolder.ID: [Item]] = [:]
+    private var activity: [MonitoredFolder.ID: TimeWindow] = [:]
     private var baselines: [MonitoredFolder.ID: Baseline] = [:]
     private var gapIncidents: [UUID: Incident] = [:]   // gap id → incident
 
@@ -70,7 +101,7 @@ public struct IncidentDetector: Sendable {
     /// Feeds a batch of stored events. Returns incident updates (opened / grew) and, per incident, the ids of the
     /// events newly attached as evidence.
     public mutating func ingest(_ events: [FileEvent], folderName: (MonitoredFolder.ID) -> String) -> [(IncidentUpdate, [UUID])] {
-        var touched: [Key: (wasNew: Bool, previousSeverity: IncidentSeverity?, newEvidence: [UUID])] = [:]
+        var touched: Touched = [:]
         for e in events.sorted(by: { $0.observedAt < $1.observedAt }) where e.origin == .live && e.kind != .transient {
             let excluded = settings.isExcluded(e.path) && (e.previousPath.map(settings.isExcluded) ?? true)
             if excluded { continue }
@@ -78,29 +109,29 @@ public struct IncidentDetector: Sendable {
             for rule in rules(for: e) {
                 guard let threshold = settings.threshold(for: rule), threshold.enabled else { continue }
                 let key = Key(folder: e.folderID, rule: rule)
-                var w = (windows[key] ?? []) + [item]
-                let cutoff = item.at.addingTimeInterval(-Double(threshold.windowSeconds))
-                w.removeAll { $0.at < cutoff }
-                windows[key] = w
+                // Take the window out of the dictionary while changing it, so it is uniquely owned and changed in
+                // place (`dict[key]!.mutate()` copied it on every event in unoptimised builds — measured).
+                var window = windows.removeValue(forKey: key) ?? TimeWindow()
+                window.append(item)
+                window.trim(before: item.at.addingTimeInterval(-Double(threshold.windowSeconds)))
+                let distinct = window.distinctPaths
+                windows[key] = window
 
-                if var g = groups[key], let last = g.incident.lastEventAt,
+                if let last = groups[key]?.incident.lastEventAt,
                    item.at.timeIntervalSince(last) <= Double(settings.groupingWindowSeconds) {
-                    let before = touched[key] ?? (false, g.incident.severity, [])
-                    add(item, to: &g)
-                    groups[key] = g
-                    touched[key] = (before.wasNew, before.previousSeverity, before.newEvidence + [item.eventID])
+                    extend(key, with: item, touched: &touched)
                     continue
                 }
                 groups[key] = nil   // any previous group is finished
-                let distinct = Set(w.map(\.path))
-                guard distinct.count >= threshold.count else { continue }
+                guard distinct >= threshold.count else { continue }
+                let w = windows[key]!.all
                 var g = Group(incident: Incident(folderID: e.folderID, rule: rule, severity: .medium, openedAt: item.at,
                                                  title: rule.displayName, explanation: "",
                                                  thresholdDescription: threshold.description),
                               paths: [], orderedPaths: [], eventIDs: [])
                 for i in w { add(i, to: &g) }
                 groups[key] = g
-                windows[key] = []   // window evidence now belongs to the incident
+                windows[key] = TimeWindow()   // window evidence now belongs to the incident
                 touched[key] = (true, nil, w.map(\.eventID))
             }
             if settings.unusualActivity.enabled { trackActivity(item, folder: e.folderID, touched: &touched) }
@@ -138,6 +169,16 @@ public struct IncidentDetector: Sendable {
         return r
     }
 
+    /// Adds evidence to an open group, mutating the stored group and the touched list in place (no copies).
+    private mutating func extend(_ key: Key, with item: Item, touched: inout Touched) {
+        guard var g = groups.removeValue(forKey: key) else { return }   // uniquely owned → changed in place
+        var t = touched.removeValue(forKey: key) ?? (false, g.incident.severity, [])
+        add(item, to: &g)
+        t.newEvidence.append(item.eventID)
+        groups[key] = g
+        touched[key] = t
+    }
+
     private func add(_ i: Item, to g: inout Group) {
         g.totalEvents += 1
         g.eventIDs.append(i.eventID)
@@ -155,21 +196,20 @@ public struct IncidentDetector: Sendable {
     // MARK: - Unusual activity vs. baseline
 
     private mutating func trackActivity(_ i: Item, folder: MonitoredFolder.ID,
-                                        touched: inout [Key: (wasNew: Bool, previousSeverity: IncidentSeverity?, newEvidence: [UUID])]) {
+                                        touched: inout Touched) {
         let cfg = settings.unusualActivity
         let key = Key(folder: folder, rule: .unusualActivity)
-        var w = (activity[folder] ?? []) + [i]
-        w.removeAll { $0.at < i.at.addingTimeInterval(-Double(cfg.windowMinutes * 60)) }
-        activity[folder] = w
+        var window = activity.removeValue(forKey: folder) ?? TimeWindow()
+        window.append(i)
+        window.trim(before: i.at.addingTimeInterval(-Double(cfg.windowMinutes * 60)))
+        activity[folder] = window
 
-        if var g = groups[key], let last = g.incident.lastEventAt,
+        if let last = groups[key]?.incident.lastEventAt,
            i.at.timeIntervalSince(last) <= Double(settings.groupingWindowSeconds) {
-            let before = touched[key] ?? (false, g.incident.severity, [])
-            add(i, to: &g)
-            groups[key] = g
-            touched[key] = (before.wasNew, before.previousSeverity, before.newEvidence + [i.eventID])
+            extend(key, with: i, touched: &touched)
             return
         }
+        let w = window.all
         guard let b = baselines[folder], b.historyHours >= Double(cfg.minimumHistoryHours) else { return }
         let needed = max(Double(cfg.minimumEvents), cfg.multiplier * b.averagePerWindow)
         guard Double(w.count) >= needed else { return }
@@ -179,7 +219,7 @@ public struct IncidentDetector: Sendable {
                       paths: [], orderedPaths: [], eventIDs: [])
         for x in w { add(x, to: &g) }
         groups[key] = g
-        activity[folder] = []
+        activity[folder] = TimeWindow()
         touched[key] = (true, nil, w.map(\.eventID))
     }
 

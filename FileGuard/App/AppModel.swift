@@ -120,7 +120,7 @@ final class AppModel {
         subscriptions.append(Task { [weak self] in for await s in statusStream { self?.status = s } })
         subscriptions.append(Task { [weak self] in for await batch in eventStream { self?.record(batch) } })
         subscriptions.append(Task { [weak self] in for await g in gapStream { self?.record(g) } })
-        subscriptions.append(Task { [weak self] in for await f in folderStream { self?.folders = f } })
+        subscriptions.append(Task { [weak self] in for await f in folderStream { self?.apply(f) } })
         let incidentStream = environment.incidents.updates()
         subscriptions.append(Task { [weak self] in for await u in incidentStream { self?.record(u) } })
         await environment.incidents.loadSettings()
@@ -155,6 +155,16 @@ final class AppModel {
             lastError = e
         } catch {
             lastError = .monitoringUnavailable(reason: String(describing: error))
+        }
+    }
+
+    func updateExclusions(_ rules: ExclusionRules) async {
+        do {
+            try await environment.monitoring.setUserExclusions(rules)
+        } catch let e as FileGuardError {
+            lastError = e
+        } catch {
+            lastError = .storageFailure(underlying: String(describing: error))
         }
     }
 
@@ -237,12 +247,62 @@ final class AppModel {
                                    isDemoFolder: { $0 == demoID })
     }
 
+    // MARK: UI update coalescing (Phase 9)
+    // Every observed property change re-renders the views that read it. Under activity, events and folder counters
+    // change constantly, so they are applied to the observable state at most every `uiCoalesce` (events) and
+    // `folderCoalesce` (counters/timestamps only). Folder STATE changes (e.g. unavailable) are applied immediately.
+    // Measured: one change per second with the window open cost ~14 % CPU before this (docs/PERFORMANCE.md).
+
+    static let uiCoalesce: Duration = .milliseconds(500)
+    static let folderCoalesce: Duration = .seconds(1)
+    private var pendingEvents: [FileEvent] = []
+    private var pendingEventCount = 0
+    private var eventFlushScheduled = false
+    private var pendingFolders: [FolderStatus]?
+    private var folderFlushScheduled = false
+
     private func record(_ batch: [FileEvent]) {
         guard !batch.isEmpty else { return }
-        recentEvents.insert(contentsOf: batch.reversed(), at: 0)
+        pendingEvents.append(contentsOf: batch)
+        if pendingEvents.count > Self.recentLimit { pendingEvents.removeFirst(pendingEvents.count - Self.recentLimit) }
+        pendingEventCount += batch.count
+        guard !eventFlushScheduled else { return }
+        eventFlushScheduled = true
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.uiCoalesce)
+            self?.flushEvents()
+        }
+    }
+
+    private func flushEvents() {
+        eventFlushScheduled = false
+        guard pendingEventCount > 0 else { return }
+        recentEvents.insert(contentsOf: pendingEvents.reversed(), at: 0)
         if recentEvents.count > Self.recentLimit { recentEvents.removeLast(recentEvents.count - Self.recentLimit) }
-        totalEventCount += batch.count
+        totalEventCount += pendingEventCount
+        pendingEvents.removeAll(keepingCapacity: true)
+        pendingEventCount = 0
         dataVersion += 1
+    }
+
+    private func apply(_ f: [FolderStatus]) {
+        let structural = f.map { [$0.id.uuidString, $0.state.title, $0.folder.displayName, $0.folder.path] }
+            != folders.map { [$0.id.uuidString, $0.state.title, $0.folder.displayName, $0.folder.path] }
+        if structural {
+            folders = f
+            pendingFolders = nil
+            return
+        }
+        guard f != folders else { return }
+        pendingFolders = f
+        guard !folderFlushScheduled else { return }
+        folderFlushScheduled = true
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.folderCoalesce)
+            guard let self else { return }
+            self.folderFlushScheduled = false
+            if let p = self.pendingFolders { self.folders = p; self.pendingFolders = nil }
+        }
     }
 
     // MARK: Recovery

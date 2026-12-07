@@ -130,6 +130,8 @@ public struct RetentionPolicy: Sendable, Hashable {
 }
 
 public struct RetentionReport: Sendable, Hashable {
+    /// False when the call stopped at its work budget and more remains (call again).
+    public var complete = true
     public var eventsDeleted = 0
     public var recordsDeleted = 0
     public var gapsDeleted = 0

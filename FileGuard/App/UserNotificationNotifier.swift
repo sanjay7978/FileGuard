@@ -7,7 +7,13 @@ import UserNotifications
 struct UserNotificationNotifier: IncidentNotifier {
     static let categoryID = "FILEGUARD_INCIDENT"
 
+    /// Returns immediately: delivery (and a first-time permission prompt the user may leave unanswered) runs in its
+    /// own task, so the monitoring pipeline that produced the incident is never blocked by it (Phase 9 fix).
     func notify(_ incident: Incident, escalated: Bool) async {
+        Task.detached(priority: .utility) { await Self.deliver(incident, escalated: escalated) }
+    }
+
+    private static func deliver(_ incident: Incident, escalated: Bool) async {
         let center = UNUserNotificationCenter.current()
         if await center.notificationSettings().authorizationStatus == .notDetermined {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])

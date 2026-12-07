@@ -33,13 +33,7 @@ private struct GeneralSettings: View {
                 Toggle("Show recent activity count", isOn: $showCount)
                     .onChange(of: showCount) { _, v in app.environment.settings.showActivityCountInMenuBar = v }
             }
-            Section {
-                LabeledContent("Open at login") { ComingLaterBadge(phase: 9) }
-            } header: {
-                Text("Coming later")
-            } footer: {
-                Text("These options aren't available yet and have no effect.").font(.caption).foregroundStyle(.secondary)
-            }
+            LoginItemSection()
         }
         .formStyle(.grouped)
         .onAppear { showCount = app.environment.settings.showActivityCountInMenuBar }
@@ -91,7 +85,7 @@ private struct HistorySettings: View {
                             Task { await app.clearHistory(); stats = try? await app.database.statistics() }
                         }
                     } message: {
-                        Text("This permanently deletes FileGuard's records — changes, file histories and gaps. Monitoring continues. Your files are not touched.")
+                        Text("This permanently deletes FileGuard's records — changes, file histories, gaps, incidents and developer sessions. Monitoring continues, so FileGuard keeps its current list of files in monitored folders (removed when you stop monitoring a folder). Stored versions are deleted separately in Settings › Versions. Your files are not touched.")
                     }
             }
         }
@@ -193,5 +187,39 @@ private struct AdvancedSettings: View {
             do { try await work() } catch { app.lastError = .storageFailure(underlying: String(describing: error)) }
             busy = false
         }
+    }
+}
+
+/// Open at login: explicit user control through SMAppService (no helper or background service).
+private struct LoginItemSection: View {
+    @Environment(AppModel.self) private var app
+    @State private var state = LaunchAtLogin.state
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            Toggle("Open FileGuard at login", isOn: Binding(
+                get: { state == .on || state == .needsApproval },
+                set: { on in
+                    error = LaunchAtLogin.set(on)
+                    state = LaunchAtLogin.state
+                }))
+                .disabled(app.isDemo)
+            if state == .needsApproval {
+                HStack {
+                    Text("macOS needs your approval in System Settings › General › Login Items.").font(.caption).foregroundStyle(.orange)
+                    Spacer()
+                    Button("Open Login Items…") { LaunchAtLogin.openLoginItemsSettings() }
+                }
+            }
+            if case .unavailable(let why) = state { Text(why).font(.caption).foregroundStyle(.secondary) }
+            if let error { Text("Couldn't change it: \(error)").font(.caption).foregroundStyle(.red) }
+        } header: {
+            Text("Startup")
+        } footer: {
+            Text("Off unless you turn it on. FileGuard opens as a normal app in the menu bar; it installs no background service. You can also remove it in System Settings › General › Login Items.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { state = LaunchAtLogin.state }
     }
 }

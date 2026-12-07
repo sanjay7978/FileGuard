@@ -208,20 +208,28 @@ public final class SQLiteConnection {
     public var changes: Int { Int(sqlite3_changes(handle)) }
 
     /// Runs `body` in a transaction (nested calls use savepoints). Rolls back on any thrown error.
+    /// If COMMIT itself fails (disk full, I/O error, deferred constraint), the transaction is rolled back and the
+    /// depth counter stays correct, so later transactions keep working (Phase 9 fix: it used to be decremented twice).
     public func transaction<T>(_ body: () throws -> T) throws -> T {
+        let outer = transactionDepth == 0
         let name = "sp\(transactionDepth)"
-        try execute(transactionDepth == 0 ? "BEGIN IMMEDIATE" : "SAVEPOINT \(name)")
+        try execute(outer ? "BEGIN IMMEDIATE" : "SAVEPOINT \(name)")
         transactionDepth += 1
+        defer { transactionDepth -= 1 }
+        let result: T
         do {
-            let result = try body()
-            transactionDepth -= 1
-            try execute(transactionDepth == 0 ? "COMMIT" : "RELEASE \(name)")
-            return result
+            result = try body()
         } catch {
-            transactionDepth -= 1
-            try? execute(transactionDepth == 0 ? "ROLLBACK" : "ROLLBACK TO \(name); RELEASE \(name)")
+            try? execute(outer ? "ROLLBACK" : "ROLLBACK TO \(name); RELEASE \(name)")
             throw error
         }
+        do {
+            try execute(outer ? "COMMIT" : "RELEASE \(name)")
+        } catch {
+            try? execute(outer ? "ROLLBACK" : "ROLLBACK TO \(name); RELEASE \(name)")
+            throw error
+        }
+        return result
     }
 
     public var userVersion: Int {

@@ -7,8 +7,14 @@ import Synchronization
 /// Each subscriber gets its own bounded buffer (`bufferingNewest`), so a slow UI can never block
 /// or grow memory without limit — it just sees the latest values.
 public final class Broadcast<Element: Sendable>: Sendable {
-    private let continuations = Mutex<[UUID: AsyncStream<Element>.Continuation]>([:])
-    private let latest = Mutex<Element?>(nil)
+    private struct State {
+        var continuations: [UUID: AsyncStream<Element>.Continuation] = [:]
+        var latest: Element?
+    }
+    /// One lock for subscribers AND the latest value: registering + replaying, and updating + delivering, are each
+    /// atomic, so a new subscriber can never end up with an older value than one delivered meanwhile (Phase 9 fix).
+    /// `yield` never blocks (bounded buffer), so delivering under the lock is safe.
+    private let state = Mutex(State())
     private let replayLatest: Bool
     private let bufferSize: Int
 
@@ -23,29 +29,30 @@ public final class Broadcast<Element: Sendable>: Sendable {
     public func stream() -> AsyncStream<Element> {
         let (stream, continuation) = AsyncStream<Element>.makeStream(bufferingPolicy: .bufferingNewest(bufferSize))
         let id = UUID()
-        continuations.withLock { $0[id] = continuation }
-        continuation.onTermination = { [weak self] _ in
-            _ = self?.continuations.withLock { $0.removeValue(forKey: id) }
+        state.withLock { s in
+            s.continuations[id] = continuation
+            if replayLatest, let value = s.latest { continuation.yield(value) }
         }
-        if replayLatest, let value = latest.withLock({ $0 }) {
-            continuation.yield(value)
+        continuation.onTermination = { [weak self] _ in
+            _ = self?.state.withLock { $0.continuations.removeValue(forKey: id) }
         }
         return stream
     }
 
     public func send(_ value: Element) {
-        latest.withLock { $0 = value }
-        let targets = continuations.withLock { Array($0.values) }
-        for c in targets { c.yield(value) }
+        state.withLock { s in
+            s.latest = value
+            for c in s.continuations.values { c.yield(value) }
+        }
     }
 
     public func finish() {
-        let targets = continuations.withLock { dict in
-            defer { dict.removeAll() }
-            return Array(dict.values)
+        let targets = state.withLock { s in
+            defer { s.continuations.removeAll() }
+            return Array(s.continuations.values)
         }
         for c in targets { c.finish() }
     }
 
-    public var subscriberCount: Int { continuations.withLock { $0.count } }
+    public var subscriberCount: Int { state.withLock { $0.continuations.count } }
 }

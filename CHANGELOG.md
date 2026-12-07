@@ -4,6 +4,30 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 ### Added
+- Phase 9: security, reliability and performance.
+  - Two code audits, every finding verified then fixed: docs/SECURITY_REVIEW.md.
+  - Threat model: docs/THREAT_MODEL.md. In-sandbox benchmark (`--benchmark`) with measurements against the targets: docs/PERFORMANCE.md.
+  - New: user-configurable monitoring exclusions (Folders › Ignored items); optional launch at login (SMAppService, off by default); periodic folder-root check (a force-detached drive is now shown as unavailable); storage retry timer.
+  - 242 tests.
+### Fixed
+- A failed COMMIT (for example on a full disk) broke every later database write until relaunch.
+- Incident detection was quadratic during bursts (now linear; a burst of 30,000 file operations is stored in 8.7 s instead of 21 s).
+- Checkpoints could get ahead of stored events (crash window).
+- Replayed events after a crash were stored twice and could open duplicate incidents.
+- Stop/start races leaked FSEvents streams.
+- Double "Add Folder" or "Start Session".
+- Version capture blocked the monitor; its queue was unbounded.
+- The notification permission prompt could stall a folder.
+- Long retention passes blocked writes.
+- A Broadcast stale-value race.
+- One bad event blocked all later writes.
+- Git pipe hang.
+- Clear History left data in the WAL, and kept developer sessions.
+- Partial version copies survived Delete All.
+- Symlinks in intermediate path components were followed when copying versions.
+- Session exports were readable by other users (now 0600).
+- Error text containing paths was logged publicly.
+- Every live event re-rendered the main window (UI updates are now coalesced; Dashboard CPU while editing roughly halved).
 - Phase 8: developer sessions and cloud diagnostics (ADR-0015, ADR-0016).
   - Developer Sessions screen (replaces the Coming Later placeholder): start/stop a named session over chosen folders; one at a time; it survives restarts; menu-bar start/stop.
   - Session report built only from stored events: net per-file outcome (created, modified, moved/renamed, removed, temporary, attributes, cloud state), counts, timeline chart, gaps and truncation disclosed, fixed "not attributed to any app or agent" statement. Export to Markdown or JSON.

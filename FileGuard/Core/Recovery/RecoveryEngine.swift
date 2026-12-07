@@ -183,7 +183,7 @@ public struct RecoveryEngine: Sendable {
         }
         let tmp = dest + "/.fileguard-restore-\(UUID().uuidString)"
         let sha: String
-        do { (sha, _) = try FileHashing.copyHashing(from: plan.sourceURL.path, to: tmp) } catch {
+        do { (sha, _) = try FileHashing.copyHashing(from: plan.sourceURL.path, to: tmp, finalMode: 0o644) } catch {
             unlink(tmp)
             return await finish(.failed(reason: "Copying failed (the source couldn't be read or the destination couldn't be written). Nothing was changed."), detail: "\(error)")
         }
@@ -191,7 +191,6 @@ public struct RecoveryEngine: Sendable {
             unlink(tmp)
             return await finish(.failed(reason: "The copy doesn't match its checksum — the source may be damaged. Nothing was written."), detail: "checksum mismatch \(sha.prefix(12)) ≠ \(plan.expectedSHA256.prefix(12))")
         }
-        chmod(tmp, 0o644)
         beforeCommit?(URL(fileURLWithPath: dest + "/" + plan.finalName))
 
         var target = ""

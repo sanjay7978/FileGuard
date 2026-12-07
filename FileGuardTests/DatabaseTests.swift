@@ -161,13 +161,50 @@ struct DatabaseTests {
 
     // MARK: Transactions & failure handling
 
-    @Test func aBatchIsAllOrNothing() async throws {
+    /// Phase 9: an event that can't be written (here: its folder isn't stored yet) no longer holds back the rest of
+    /// its batch (before, ok.txt was rolled back with it and every later batch failed too). It stays buffered for retry.
+    @Test func aFailingEventDoesNotHoldBackItsBatch() async throws {
         let db = try await makeDB()
-        let orphan = FileEvent(folderID: UUID(), kind: .created, confidence: .observed, path: "x", observedAt: t0, origin: .live)
+        let ghost = MonitoredFolder(id: UUID(), displayName: "G", path: "/G", addedAt: t0, origin: .live)
+        let orphan = FileEvent(folderID: ghost.id, kind: .created, confidence: .observed, path: "x", observedAt: t0, origin: .live)
         await #expect(throws: FileGuardError.self) { try await db.append([ev(.created, "ok.txt"), orphan]) }
-        #expect(try await db._scalar("SELECT count(*) FROM file_events") == 0)    // ok.txt rolled back too
-        #expect(try await db._scalar("SELECT count(*) FROM file_records") == 0)
-        #expect(await db.pendingWriteCount == 2)                                     // kept for retry, not lost
+        #expect(try await db._scalar("SELECT count(*) FROM file_events") == 1)    // ok.txt saved
+        #expect(await db.pendingWriteCount == 1)                                     // the orphan kept for retry, not lost
+        _ = try? await db.append([ev(.created, "later.txt", ino: 7)])               // later batches aren't blocked…
+        #expect(try await db._scalar("SELECT count(*) FROM file_events") == 2)
+        try await db.upsertFolder(ghost)                                            // …and the orphan is saved once possible
+        #expect(await db.flushPendingWrites())
+        #expect(try await db._scalar("SELECT count(*) FROM file_events") == 3)
+        #expect(await db.pendingWriteCount == 0)
+    }
+
+    /// Phase 9: a COMMIT that fails (here: a deferred foreign-key violation, checked only at COMMIT) used to leave the
+    /// transaction depth at -1, so every later transaction failed. Now it rolls back and the connection keeps working.
+    @Test func aFailedCommitDoesNotBreakLaterTransactions() throws {
+        let c = try SQLiteConnection(path: ":memory:")
+        try c.execute("PRAGMA foreign_keys = ON; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE ch(pid INTEGER REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED)")
+        #expect(throws: SQLiteError.self) { try c.transaction { try c.run("INSERT INTO ch(pid) VALUES (?)", [42]) } }
+        #expect(try c.scalarInt("SELECT count(*) FROM ch") == 0)                   // rolled back
+        try c.transaction { try c.run("INSERT INTO p(id) VALUES (?)", [1]); try c.run("INSERT INTO ch(pid) VALUES (?)", [1]) }
+        try c.transaction { try c.transaction { try c.run("INSERT INTO p(id) VALUES (?)", [2]) } }   // nested still fine
+        #expect(try c.scalarInt("SELECT count(*) FROM p") == 2 && (try c.scalarInt("SELECT count(*) FROM ch")) == 1)
+    }
+
+    /// Phase 9: replayed events (same raw FSEvents IDs, new UUIDs) after a crash are not stored twice.
+    @Test func replayedEventsAreNotStoredTwice() async throws {
+        let db = try await makeDB()
+        func raw(_ id: UUID = UUID()) -> FileEvent {
+            FileEvent(id: id, folderID: folder.id, kind: .removed, confidence: .observed, path: "gone.txt", itemKind: .file,
+                      identity: FileIdentity(device: 1, inode: 5), observedAt: t0, sourceEventIDs: [41, 42], origin: .live)
+        }
+        try await db.append([ev(.created, "gone.txt", ino: 5), raw()])
+        try await db.append([raw()])                                                // the replay
+        #expect(try await db.count() == 2)
+        #expect(try await db._scalar("SELECT count(*) FROM file_records") == 1)     // no phantom record
+        var other = raw(); other = FileEvent(folderID: folder.id, kind: .removed, confidence: .observed, path: "gone.txt",
+                                             observedAt: t0, sourceEventIDs: [43], origin: .live)
+        try await db.append([other])                                                // a different raw event is kept
+        #expect(try await db.count() == 3)
     }
 
     @Test func checkpointIsRefusedWhileEventsAreUnsaved() async throws {

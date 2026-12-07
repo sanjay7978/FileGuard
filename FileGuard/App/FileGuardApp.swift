@@ -1,4 +1,5 @@
 import AppKit
+import os
 import UserNotifications
 import FileGuardCore
 import SwiftUI
@@ -14,12 +15,26 @@ struct FileGuardApp: App {
                 let code = await SandboxSelfTest.run()
                 exit(code)
             }
+            // The self-test never opens the real database: the window gets a throwaway in-memory demo model.
+            let m = AppModel(environment: .demo(configuration: AppConfiguration(dataDirectory: FileManager.default.temporaryDirectory, demoMode: true),
+                                                interval: nil, seedHistory: false))
+            _model = State(initialValue: m)
+            AppDelegate.model = m
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("--benchmark") {
+            // The window shows the benchmark's own model (disposable data in the container), never the real database.
+            let bench = SandboxBenchmark.compose()
+            _model = State(initialValue: bench.model)
+            AppDelegate.model = bench.model
+            Task { @MainActor in exit(await SandboxBenchmark.run(bench)) }
+            return
         }
         let model = Self.compose()
         _model = State(initialValue: model)
         AppDelegate.model = model
         // Monitoring runs independently of whether the window is open.
-        if !ProcessInfo.processInfo.arguments.contains("--self-test") {
+        if !ProcessInfo.processInfo.arguments.contains("--self-test") && !ProcessInfo.processInfo.arguments.contains("--benchmark") {
             Task { await model.start() }
         }
     }
@@ -34,7 +49,7 @@ struct FileGuardApp: App {
             return AppModel(environment: .make(configuration: config, notifier: UserNotificationNotifier()))
         } catch {
             let fgError = error as? FileGuardError ?? .applicationSupportUnavailable(underlying: String(describing: error))
-            Log.app.error("Startup configuration failed: \(String(describing: fgError), privacy: .public)")
+            Log.app.error("Startup configuration failed: \(String(describing: fgError), privacy: .private)")
             let fallback = AppConfiguration(
                 dataDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("FileGuard", isDirectory: true),
                 demoMode: ProcessInfo.processInfo.arguments.contains("--demo"))
@@ -48,6 +63,8 @@ struct FileGuardApp: App {
                 .environment(model)
         }
         .defaultSize(width: 1180, height: 760)
+        // The benchmark measures the window-open state, so the window must be presented at launch there.
+        .defaultLaunchBehavior(ProcessInfo.processInfo.arguments.contains("--benchmark") ? .presented : .automatic)
         .windowResizability(.contentMinSize)
         .commands { AppCommands(model: model) }
 
@@ -122,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     /// Developer option `--appearance light|dark` (screenshots, contrast checks). Default: follow the system.
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !ProcessInfo.processInfo.arguments.contains("--self-test") { UNUserNotificationCenter.current().delegate = self }
+        if !ProcessInfo.processInfo.arguments.contains("--self-test") && !ProcessInfo.processInfo.arguments.contains("--benchmark") { UNUserNotificationCenter.current().delegate = self }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "--appearance"), i + 1 < args.count {
             NSApp.appearance = args[i + 1] == "dark" ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)
@@ -136,11 +153,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Safe shutdown: drain queued events and save checkpoints before quitting.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model = MainActor.assumeIsolated({ AppDelegate.model }) else { return .terminateNow }
+        // Reply exactly once: after a safe shutdown, or after a watchdog timeout so quitting (or logging out) never
+        // hangs. Events already stored are safe either way; a skipped checkpoint only means events are replayed.
+        let replied = OSAllocatedUnfairLock(initialState: false)
+        let reply: @Sendable (String) -> Void = { reason in
+            guard replied.withLock({ let was = $0; $0 = true; return !was }) else { return }
+            Log.app.info("Terminating (\(reason, privacy: .public))")
+            DispatchQueue.main.async { sender.reply(toApplicationShouldTerminate: true) }
+        }
         Task { @MainActor in
             await model.shutdown()
-            Log.app.info("Terminating after safe shutdown")
-            sender.reply(toApplicationShouldTerminate: true)
+            reply("after safe shutdown")
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { reply("shutdown watchdog after 8 s") }
         return .terminateLater
     }
 }

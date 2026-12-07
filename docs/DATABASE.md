@@ -36,6 +36,15 @@ Versioning settings are stored under the `settings` key `versioning.settings` (J
 
 Sessions are time windows: reports query `file_events` by folder and `observed_at`. `file_events.session_id` stays unused. Placeholder counts read `snapshot_entries.file_flags & SF_DATALESS`.
 
+## Phase 9 changes (no schema change)
+- `PRAGMA secure_delete = FAST`. Clear History runs `VACUUM` plus `wal_checkpoint(TRUNCATE)` and now also clears developer sessions; `clearHistoryLeavesNoPathsInTheDatabaseFiles` scans the files for a cleared name.
+- `append`:
+  - an event with the same (folder, path, kind, source_event_ids) as a stored one is skipped (crash replay);
+  - a non-storage failure writes events one by one, and only the failing ones stay buffered;
+  - storage failures keep the whole batch for retry, and the engine retries every 5 s.
+- `transaction`: a failed COMMIT rolls back and leaves the connection usable (it used to break every later write).
+- `applyRetention(maxChunks:)` returns `complete == false` when more remains; the engine calls it in slices.
+
 ## Migrations
 `Migrator` applies versions above `PRAGMA user_version` in order, each in its own transaction, logging to `schema_migrations`. It refuses a database newer than the app. Tested: a synthetic v2 (`ALTER TABLE … ADD COLUMN` + backfill) preserves v1 data, and an older migrator refuses the v2 file without modifying it. The Phase 2 `folders.json` is imported once (renamed `.imported`). Phase 2 checkpoint files are discarded, so those folders re-baseline; history was in memory in Phase 2, so there was nothing to migrate.
 

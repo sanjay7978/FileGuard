@@ -155,7 +155,7 @@ struct RecoveryIntegrationTests {
         let events = try await env.db.recentEvents(limit: 50, offset: 0)
         let okEvent = try #require(events.first { $0.path == "ok.txt" })
         let flaky = VersionStore(database: env.db, dataDirectory: env.ws.url.appendingPathComponent("AppData"),
-                                 probe: ChangingProbe(path: env.home.path + "/ok.txt"))
+                                 probe: ChangingProbe(path: canonicalPath(env.home) + "/ok.txt"))   // capture resolves the root
         var s = await env.versions.settings
         s.enabledFolders = [env.folderID.uuidString]
         try await flaky.updateSettings(s)

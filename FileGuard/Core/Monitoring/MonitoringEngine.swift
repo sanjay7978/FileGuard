@@ -15,6 +15,7 @@ public actor MonitoringEngine: FileMonitoringService {
     }
 
     static let pausedSettingKey = "monitoring.paused"
+    static let exclusionsSettingKey = "monitoring.userExclusions"
 
     private let configuration: AppConfiguration
     private let database: FileGuardDatabase
@@ -36,6 +37,11 @@ public actor MonitoringEngine: FileMonitoringService {
     private var gapsByID: [UUID: MonitoringGap] = [:]
     private var gapOrder: [UUID] = []
     private var status: MonitoringStatus = .starting
+    private var addingPaths: Set<String> = []
+    /// The user's own exclusions (Phase 9), applied on top of `options.exclusions` (built-in housekeeping items).
+    public private(set) var userExclusions = ExclusionRules()
+    private var effectiveExclusions: ExclusionRules { options.exclusions.merged(with: userExclusions) }
+    private var storageRetryTask: Task<Void, Never>?
     private var maintenanceTask: Task<Void, Never>?
     public private(set) var lastRetentionReport: RetentionReport?
 
@@ -83,9 +89,13 @@ public actor MonitoringEngine: FileMonitoringService {
         do {
             folders = try await database.folders()
             paused = try await database.setting(Self.pausedSettingKey) == "1"
+            if let json = try await database.setting(Self.exclusionsSettingKey), let d = json.data(using: .utf8),
+               let r = try? JSONDecoder().decode(ExclusionRules.self, from: d) {
+                userExclusions = r
+            }
             for g in try await database.recentGaps(limit: options.maxRecentGaps).reversed() { remember(g) }
         } catch {
-            Log.database.error("Loading monitoring state failed: \(String(describing: error), privacy: .public)")
+            Log.database.error("Loading monitoring state failed: \(String(describing: error), privacy: .private)")
             storageFailing = true
         }
         for f in folders { statuses[f.id] = FolderStatus(folder: f, state: .starting) }
@@ -114,7 +124,11 @@ public actor MonitoringEngine: FileMonitoringService {
 
     public func stop() async {
         maintenanceTask?.cancel(); maintenanceTask = nil
-        for m in monitors.values { await m.stop() }
+        storageRetryTask?.cancel(); storageRetryTask = nil
+        // Stop folders concurrently (each flushes FSEvents and saves its checkpoint).
+        await withTaskGroup(of: Void.self) { g in
+            for m in monitors.values { g.addTask { await m.stop() } }
+        }
         monitors.removeAll()
         for (_, url) in accessed { access.stopAccessing(url) }
         accessed.removeAll()
@@ -122,6 +136,25 @@ public actor MonitoringEngine: FileMonitoringService {
         try? await database.maintenance()
         started = false
         setStatus(.stopped)
+    }
+
+    /// Replaces the user's exclusions and applies them: every folder is restarted with a fresh baseline so its file
+    /// list matches the new rules. History already recorded is kept. Items now excluded are no longer recorded;
+    /// items no longer excluded are picked up by the new baseline (their earlier changes are unknown).
+    public func setUserExclusions(_ rules: ExclusionRules) async throws {
+        let data = try JSONEncoder().encode(rules)
+        try await database.setSetting(Self.exclusionsSettingKey, String(decoding: data, as: UTF8.self))
+        userExclusions = rules
+        guard started else { return }
+        let running = folders
+        for f in running {
+            if let m = monitors.removeValue(forKey: f.id) { await m.stop() }
+            if let url = accessed.removeValue(forKey: f.id) { access.stopAccessing(url) }
+            await database.deleteCheckpoint(f.id)
+        }
+        for f in running where folders.contains(where: { $0.id == f.id }) { await launch(f) }
+        recomputeStatus()
+        Log.monitoring.notice("Exclusions changed (\(rules.namePatterns.count + rules.relativePaths.count, privacy: .public) rules); folders re-baselined")
     }
 
     // MARK: - Folder management
@@ -138,9 +171,12 @@ public actor MonitoringEngine: FileMonitoringService {
         if configuration.isInsideDataDirectory(pathURL) || configuration.folderContainsDataDirectory(pathURL) {
             throw FileGuardError.folderNotAllowed(displayName: name, reason: "it contains FileGuard's own data")
         }
-        for f in folders where f.path == path || path.hasPrefix(f.path + "/") || f.path.hasPrefix(path + "/") {
+        for p in folders.map(\.path) + Array(addingPaths) where p == path || path.hasPrefix(p + "/") || p.hasPrefix(path + "/") {
             throw FileGuardError.folderAlreadyMonitored(displayName: name)
         }
+        // Reserved before the first await, so a double submission can't add the same folder twice (Phase 9 fix).
+        addingPaths.insert(path)
+        defer { addingPaths.remove(path) }
         let bookmark = try access.makeBookmark(for: url)
         let folder = MonitoredFolder(displayName: name, path: path, bookmark: bookmark, addedAt: clock(), origin: .live)
         do { try await database.upsertFolder(folder) } catch {
@@ -194,7 +230,20 @@ public actor MonitoringEngine: FileMonitoringService {
     @discardableResult
     public func runMaintenance() async -> RetentionReport? {
         do {
-            let report = try await database.applyRetention(retentionPolicy(), now: clock())
+            // In bounded slices: between slices other work (event writes, checkpoints, UI queries) gets the database.
+            var report = try await database.applyRetention(retentionPolicy(), now: clock(), maxChunks: 4)
+            var slices = 1
+            while !report.complete && slices < 5_000 {
+                await Task.yield()
+                let more = try await database.applyRetention(retentionPolicy(), now: clock(), maxChunks: 4)
+                report.eventsDeleted += more.eventsDeleted
+                report.eventsDeletedForSize += more.eventsDeletedForSize
+                report.recordsDeleted += more.recordsDeleted
+                report.gapsDeleted += more.gapsDeleted
+                report.bytesAfter = more.bytesAfter
+                report.complete = more.complete
+                slices += 1
+            }
             try await database.maintenance()
             lastRetentionReport = report
             if report.eventsDeleted + report.eventsDeletedForSize > 0 {
@@ -202,7 +251,7 @@ public actor MonitoringEngine: FileMonitoringService {
             }
             return report
         } catch {
-            Log.database.error("Maintenance failed: \(String(describing: error), privacy: .public)")
+            Log.database.error("Maintenance failed: \(String(describing: error), privacy: .private)")
             return nil
         }
     }
@@ -236,7 +285,7 @@ public actor MonitoringEngine: FileMonitoringService {
             try? FileManager.default.removeItem(at: configuration.dataDirectory.appendingPathComponent("Checkpoints"))
             Log.database.notice("Imported \(legacy.folders.count, privacy: .public) folder(s) from the Phase 2 file")
         } catch {
-            Log.database.error("Legacy folder import failed: \(String(describing: error), privacy: .public)")
+            Log.database.error("Legacy folder import failed: \(String(describing: error), privacy: .private)")
         }
     }
 
@@ -264,8 +313,12 @@ public actor MonitoringEngine: FileMonitoringService {
                 return
             }
         }
-        let current = folders.first { $0.id == folder.id } ?? folder
-        let monitor = FolderMonitor(folder: current, root: root, probe: probe, exclusions: options.exclusions,
+        // The folder may have been removed while this launch was suspended: never resurrect it.
+        guard let current = folders.first(where: { $0.id == folder.id }) else {
+            if let url = accessed.removeValue(forKey: folder.id) { access.stopAccessing(url) }
+            return
+        }
+        let monitor = FolderMonitor(folder: current, root: root, probe: probe, exclusions: effectiveExclusions,
                                     checkpoints: database, options: options.monitor, clock: clock) { [weak self] out in
             await self?.receive(out, from: folder.id)
         }
@@ -276,14 +329,19 @@ public actor MonitoringEngine: FileMonitoringService {
 
     private func receive(_ out: FolderMonitor.Output, from id: MonitoredFolder.ID) async {
         switch out {
-        case .events(let events):
+        case .events(let incoming):
+            // Replays after a crash (already stored) are dropped here, so they don't reach the UI, incident rules or
+            // versioning a second time (Phase 9: they used to open a duplicate incident after relaunch).
+            var events = incoming
             do {
-                try await database.append(events)   // persist first…
+                events = try await database.storeNew(incoming)   // persist first…
                 if storageFailing { storageFailing = false; recomputeStatus() }
             } catch {
                 // Buffered inside the database for retry; checkpoints are held back until it succeeds.
                 if !storageFailing { storageFailing = true; recomputeStatus() }
+                startStorageRetry()
             }
+            guard !events.isEmpty else { return }
             statuses[id]?.lastEventAt = clock()
             eventBroadcast.send(events)                 // …then notify
             await incidents?.process(events)            // rule evaluation on stored events
@@ -295,6 +353,28 @@ public actor MonitoringEngine: FileMonitoringService {
         case .state(let s, let tracked):
             updateState(id, s, tracked: tracked)
         }
+    }
+
+    /// While writes are failing (e.g. disk full), retry every 5 s even if no new events arrive, so buffered events
+    /// are saved as soon as space is available and the status clears (Phase 9 fix).
+    private func startStorageRetry() {
+        guard storageRetryTask == nil else { return }
+        storageRetryTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                if await self.retryStorage() { return }
+            }
+        }
+    }
+
+    private func retryStorage() async -> Bool {
+        let ok = await database.flushPendingWrites()
+        if ok {
+            storageRetryTask = nil
+            if storageFailing { storageFailing = false; recomputeStatus() }
+        }
+        return ok
     }
 
     private func receiveGaps(_ gaps: [MonitoringGap]) async {

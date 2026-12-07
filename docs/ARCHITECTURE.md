@@ -186,3 +186,26 @@ User: Reviewed · Dismiss (+ ignore location → detection-only exclusion) · Re
   - `Features/Developer/DeveloperSessionsView`: session list, start sheet, report (tiles, statements, chart, changed files, untracked list, Git cards, gaps, export).
   - Folders › Storage & cloud card; inspector Cloud section; menu-bar session items.
   - The sidebar has no Coming Later screens left.
+
+## Phase 9 security, reliability and performance (as built)
+- Audit results and fixes: docs/SECURITY_REVIEW.md. Threat model: docs/THREAT_MODEL.md. Measurements: docs/PERFORMANCE.md.
+- **Database:**
+  - `SQLiteConnection.transaction` survives a failed COMMIT;
+  - `FileGuardDatabase.append` deduplicates replayed events by raw FSEvents IDs, isolates events that can't be written, and keeps them for retry;
+  - retention runs in bounded slices (`maxChunks`);
+  - `secure_delete=FAST`; Clear History truncates the WAL.
+- **Monitoring:**
+  - `FolderMonitor` never saves a checkpoint while emitted events are unpersisted (`emitsInFlight`), and `stopRequested` prevents stop/start races;
+  - `MonitoringEngine` adds user exclusions (`setUserExclusions`, stored in `settings`, folders re-baselined), reserves paths during `addFolder`, stops folders concurrently, and runs a storage retry timer.
+- **Incidents:** `IncidentDetector.TimeWindow` gives amortised O(1) windows with distinct-path counts; groups are mutated in place.
+- **Versions:** `VersionStore` copies off the actor, has a bounded queue, enforces the quota by bytes, sweeps `.incoming-*`, and validates SHA object paths. `FileHashing` uses `O_NOFOLLOW_ANY` and `fchmod`.
+- **Git:** `GitInspector` trusts only binaries owned by root or the user, requires a real `.git`, and reads pipes with handlers and deadlines.
+- **Broadcast:** one lock for subscribe/replay and send/deliver.
+- **App:**
+  - `AppModel` coalesces UI updates (events every 0.5 s; folder counters every 1 s; state changes immediately). The Dashboard assigns only real changes.
+  - Notifications are delivered off the pipeline.
+  - Quit has an 8 s watchdog.
+  - `LaunchAtLogin` (SMAppService.mainApp, opt-in).
+  - The editable "Ignored items" card.
+  - `--benchmark` (SandboxBenchmark) runs in the sandbox on disposable container data.
+  - `--self-test` no longer opens the real database.

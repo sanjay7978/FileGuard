@@ -114,16 +114,51 @@ private struct HSplitOrStack<Content: View>: View {
     }
 }
 
+/// Built-in and user exclusions (Phase 9). Excluded items are not scanned, not recorded and not descended into.
 private struct ExclusionsCard: View {
+    @Environment(AppModel.self) private var app
+    @State private var text = ""
+    @State private var saved = ""
+    @State private var rejected: [String] = []
+    @State private var applying = false
+
     var body: some View {
         Card("Ignored items", systemImage: "eye.slash") {
-            Text("Built-in").font(.caption).foregroundStyle(.secondary)
+            if text != saved {
+                Button(applying ? "Applying…" : "Apply") { apply() }
+                    .disabled(applying || app.isDemo)
+                    .help("Saves the list and rescans each monitored folder")
+            }
         } content: {
-            Text("macOS housekeeping files are never recorded:").font(.caption).foregroundStyle(.secondary)
-            Text(ExclusionRules.default.namePatterns.map { $0.replacingOccurrences(of: "\r", with: "") }.joined(separator: ", "))
-                .font(.caption.monospaced()).lineLimit(3)
-            Text("Symbolic links are recorded but never followed outside the folder. Custom exclusions arrive with incident rules (Phase 6).")
+            Text("Never recorded: macOS housekeeping files (\(ExclusionRules.default.namePatterns.map { $0.replacingOccurrences(of: "\r", with: "") }.prefix(4).joined(separator: ", "))…) and anything you list here.")
                 .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+            TextEditor(text: $text)
+                .font(.caption.monospaced())
+                .frame(height: 64)
+                .disabled(app.isDemo)
+                .accessibilityLabel("Your ignored items, one per line")
+            Text("One per line. A name or pattern applies anywhere (node_modules, *.log, .git). A path with a slash applies inside each folder (build/, docs/drafts/). Changing the list rescans your folders; history already recorded is kept.")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(4)
+            if !rejected.isEmpty {
+                Text("Not added (would ignore everything or leave the folder): \(rejected.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.orange).lineLimit(2)
+            }
+        }
+        .task {
+            let current = await app.environment.monitoring.userExclusions.userText
+            text = current; saved = current
+        }
+    }
+
+    private func apply() {
+        let parsed = ExclusionRules.parseUserRules(text)
+        rejected = parsed.rejected
+        applying = true
+        Task {
+            await app.updateExclusions(parsed.rules)
+            let current = await app.environment.monitoring.userExclusions.userText
+            text = current; saved = current
+            applying = false
         }
     }
 }

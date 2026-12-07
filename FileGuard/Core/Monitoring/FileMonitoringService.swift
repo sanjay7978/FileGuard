@@ -32,4 +32,9 @@ public protocol FileMonitoringService: Sendable {
     func removeFolder(id: MonitoredFolder.ID) async
     /// Re-grants access to a folder whose permission was lost (user picked it again). History continues.
     func relinkFolder(id: MonitoredFolder.ID, to url: URL) async throws
+
+    /// The user's own exclusions (built-in housekeeping items are always excluded in addition).
+    var userExclusions: ExclusionRules { get async }
+    /// Replaces and applies the user's exclusions (folders are re-baselined).
+    func setUserExclusions(_ rules: ExclusionRules) async throws
 }

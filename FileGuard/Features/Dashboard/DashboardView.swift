@@ -22,9 +22,12 @@ final class DashboardModel {
         let since = now.addingTimeInterval(-range.seconds)
         async let s = db.summary(since: since)
         async let h = db.activityHistogram(since: since, bucket: range.bucket)
-        summary = try? await s
-        buckets = (try? await h) ?? []
-        loaded = true
+        // Assign only real changes: an unchanged assignment would still re-render the chart (Phase 9).
+        let newSummary = try? await s
+        let newBuckets = (try? await h) ?? []
+        if newSummary != summary { summary = newSummary }
+        if newBuckets != buckets { buckets = newBuckets }
+        if !loaded { loaded = true }
     }
 }
 
@@ -56,7 +59,7 @@ struct DashboardView: View {
         }
         .task(id: "\(app.dataVersion)-\(model.range.rawValue)") {
             // Debounce: during bursts dataVersion changes rapidly; only the last change triggers a query.
-            try? await Task.sleep(for: .milliseconds(model.loaded ? 400 : 0))
+            try? await Task.sleep(for: .milliseconds(model.loaded ? 1000 : 0))
             guard !Task.isCancelled else { return }
             await model.load(app.database)
         }

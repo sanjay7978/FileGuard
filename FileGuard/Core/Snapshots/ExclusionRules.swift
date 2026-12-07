@@ -19,6 +19,41 @@ public struct ExclusionRules: Codable, Sendable, Hashable {
         ".DocumentRevisions-V100", ".VolumeIcon.icns", "Icon\r",
     ])
 
+    /// These rules plus `other`'s (duplicates removed, order kept).
+    public func merged(with other: ExclusionRules) -> ExclusionRules {
+        var names = namePatterns, paths = relativePaths
+        for n in other.namePatterns where !names.contains(n) { names.append(n) }
+        for p in other.relativePaths where !paths.contains(p) { paths.append(p) }
+        return ExclusionRules(namePatterns: names, relativePaths: paths)
+    }
+
+    public static let maxUserRules = 200
+
+    /// Parses the user's list (one rule per line). A line with a "/" is a path inside each monitored folder
+    /// ("build/", "docs/drafts"); anything else is a name pattern matched anywhere ("node_modules", "*.log").
+    /// Rules that would exclude everything ("*", ".", "/", "**") or escape the folder ("..") are rejected.
+    public static func parseUserRules(_ text: String) -> (rules: ExclusionRules, rejected: [String]) {
+        var names: [String] = [], paths: [String] = [], rejected: [String] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            let trimmed = line.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let parts = trimmed.split(separator: "/")
+            if trimmed.isEmpty || ["*", ".", "**", "*.*"].contains(trimmed) || parts.contains("..") || parts.contains(".") {
+                rejected.append(line); continue
+            }
+            if line.contains("/") { if !paths.contains(trimmed) { paths.append(trimmed) } }
+            else if !names.contains(trimmed) { names.append(trimmed) }
+            if names.count + paths.count >= maxUserRules { break }
+        }
+        return (ExclusionRules(namePatterns: names, relativePaths: paths), rejected)
+    }
+
+    /// The user's rules as editable text (one per line; paths end with "/").
+    public var userText: String {
+        (namePatterns + relativePaths.map { $0 + "/" }).joined(separator: "\n")
+    }
+
     /// `relativePath` is relative to the monitored folder ("." for the folder itself, which is never excluded).
     public func isExcluded(relativePath: String) -> Bool {
         guard relativePath != "." && !relativePath.isEmpty else { return false }
