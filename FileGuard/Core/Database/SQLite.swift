@@ -27,7 +27,9 @@ public enum SQLValue: Sendable, Equatable {
     case blob(Data)
 }
 
-public protocol SQLBindable { var sqlValue: SQLValue { get } }
+/// Values that can be bound to SQL parameters. Sendable: every conformer is an immutable value type, and older Swift
+/// compilers (6.1, used by CI) otherwise reject passing bound arguments into transactions.
+public protocol SQLBindable: Sendable { var sqlValue: SQLValue { get } }
 extension Int: SQLBindable { public var sqlValue: SQLValue { .integer(Int64(self)) } }
 extension Int64: SQLBindable { public var sqlValue: SQLValue { .integer(self) } }
 extension UInt64: SQLBindable { public var sqlValue: SQLValue { .integer(Int64(bitPattern: self)) } }

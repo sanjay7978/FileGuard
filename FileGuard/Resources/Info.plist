@@ -29,7 +29,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>© 2026 FileGuard contributors. Beta build.</string>
+	<string>© 2026 Sanjay. MIT License. Beta build.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

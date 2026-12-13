@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 ### Added
+- MIT License (owner's choice); included in the DMG.
+### Fixed
+- Builds with Swift 6.1 (CI's Xcode 16.4): `SQLBindable` is now `Sendable`.
+### Added (Phase 10)
 - Phase 10 (release preparation): app icon; clearer onboarding; installation guide (docs/INSTALL.md); professional README; reproducible release builds (`ZERO_AR_DATE`, byte-identical binaries verified); `scripts/release.sh` (ZIP + DMG + SHA256SUMS + BUILD_INFO) and `scripts/verify-release.sh`; release process with signing/notarization requirements (docs/RELEASE.md); CI workflow (build + test on macOS 15); security policy with scope and response times; screenshots tool (`--capture-screenshots`, demo data only); release readiness report.
 ### Fixed
 - Folders: the three bottom cards stacked and clipped their text; they are now side by side in a scrolling area.

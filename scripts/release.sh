@@ -31,6 +31,7 @@ mkdir -p "$STAGE"
 ditto "$APP" "$STAGE/FileGuard.app"
 ln -s /Applications "$STAGE/Applications"
 cp "$ROOT/docs/INSTALL.md" "$STAGE/Read Me First.md"
+cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 hdiutil create -quiet -volname "FileGuard $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DIST/$NAME.dmg"
 rm -rf "$(dirname "$STAGE")"
 

@@ -14,6 +14,7 @@
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local-34C759)
 ![Network](https://img.shields.io/badge/network-none-lightgrey)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
@@ -121,4 +122,4 @@ Swift 6 · SwiftUI + AppKit · FSEvents · SQLite (system library, FTS5) · Swif
 
 ## License
 
-No licence has been chosen yet. Until one is added, all rights are reserved by the author.
+[MIT](LICENSE) © 2026 Sanjay.
