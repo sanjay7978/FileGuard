@@ -30,7 +30,7 @@ struct AppModelTests {
         let mock = try #require(model.environment.monitoring as? MockMonitoringService)
         await mock.emitDemoEvent()
         await mock.emitDemoEvent()
-        #expect(await eventually { model.totalEventCount == 2 })
+        #expect(await eventually(timeout: .seconds(5)) { model.totalEventCount == 2 })
         #expect(model.recentEvents.allSatisfy { $0.origin == .demo })
         #expect(model.recentEvents.first?.kind == .renamed)   // newest first
         #expect(await eventually { (try? await model.environment.history.count()) == 2 })
@@ -42,7 +42,7 @@ struct AppModelTests {
         #expect(await eventually { model.status == .monitoring(folderCount: 1) })
         let mock = try #require(model.environment.monitoring as? MockMonitoringService)
         await mock.emitDemoEvent()                                     // before the session
-        #expect(await eventually { model.totalEventCount == 1 })
+        #expect(await eventually(timeout: .seconds(5)) { model.totalEventCount == 1 }, "count is \(model.totalEventCount)")
         try await Task.sleep(for: .milliseconds(20))
         let folder = try #require(model.folders.first?.folder.id)
         #expect(model.sessionFolders([folder]).first?.root == nil)     // demo folders are never read on disk
@@ -52,7 +52,8 @@ struct AppModelTests {
         #expect(model.lastError != nil)
         await mock.emitDemoEvent()
         await mock.emitDemoEvent()
-        #expect(await eventually { model.totalEventCount == 3 })
+        // UI counters update in coalesced steps (≤0.5 s, Phase 9); shared CI runners are slow, so allow 5 s.
+        #expect(await eventually(timeout: .seconds(5)) { model.totalEventCount == 3 }, "count is \(model.totalEventCount)")
         let id = try #require(model.activeSession?.id)
         await model.stopActiveSession()
         #expect(model.activeSession == nil && model.selection == .developer)
@@ -70,7 +71,7 @@ struct AppModelTests {
         let mock = try #require(model.environment.monitoring as? MockMonitoringService)
         #expect(await eventually { model.status == .monitoring(folderCount: 1) })
         await mock.emitDemoEvent()
-        #expect(await eventually { model.totalEventCount == 1 })
+        #expect(await eventually(timeout: .seconds(5)) { model.totalEventCount == 1 })
         try? await Task.sleep(for: .milliseconds(100))
         #expect(model.totalEventCount == 1)   // not double-subscribed
     }
@@ -91,7 +92,7 @@ struct AppModelTests {
         let mock = try #require(model.environment.monitoring as? MockMonitoringService)
         #expect(await eventually { model.status == .monitoring(folderCount: 1) })
         await mock.emitDemoEvent()
-        #expect(await eventually { model.totalEventCount == 1 })
+        #expect(await eventually(timeout: .seconds(5)) { model.totalEventCount == 1 })
         await model.clearHistory()
         #expect(model.recentEvents.isEmpty)
         #expect(try await model.environment.history.count() == 0)
@@ -103,7 +104,7 @@ struct AppModelTests {
         let mock = try #require(model.environment.monitoring as? MockMonitoringService)
         #expect(await eventually { model.status == .monitoring(folderCount: 1) })
         for _ in 0..<(AppModel.recentLimit + 20) { await mock.emitDemoEvent() }
-        #expect(await eventually { model.totalEventCount == AppModel.recentLimit + 20 })
+        #expect(await eventually(timeout: .seconds(5)) { model.totalEventCount == AppModel.recentLimit + 20 })
         #expect(model.recentEvents.count == AppModel.recentLimit)
     }
 }
