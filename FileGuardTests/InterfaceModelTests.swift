@@ -14,11 +14,18 @@ struct InterfaceModelTests {
         let db = try FileGuardDatabase.inMemory()
         try await db.upsertFolder(folder)
         if n > 0 {
-            try await db.append((0..<n).map { i in
-                FileEvent(folderID: folder.id, kind: i % 5 == 0 ? .removed : .created, confidence: i % 7 == 0 ? .inferredLow : .observed,
-                          path: "f\(i).\(i % 2 == 0 ? "pdf" : "txt")", itemKind: .file, identity: .init(device: 1, inode: UInt64(i + 1)),
-                          observedAt: now.addingTimeInterval(-Double(n - i) * 60), origin: .live)
-            })
+            // Split into typed steps: Swift 6.1 (CI) couldn't type-check the one-expression version in time.
+            var events: [FileEvent] = []
+            for i in 0..<n {
+                let kind: FileEventKind = i % 5 == 0 ? .removed : .created
+                let confidence: Confidence = i % 7 == 0 ? .inferredLow : .observed
+                let ext = i % 2 == 0 ? "pdf" : "txt"
+                let at = now.addingTimeInterval(-Double(n - i) * 60)
+                events.append(FileEvent(folderID: folder.id, kind: kind, confidence: confidence, path: "f\(i).\(ext)",
+                                        itemKind: .file, identity: FileIdentity(device: 1, inode: UInt64(i + 1)),
+                                        observedAt: at, origin: .live))
+            }
+            try await db.append(events)
         }
         return db
     }

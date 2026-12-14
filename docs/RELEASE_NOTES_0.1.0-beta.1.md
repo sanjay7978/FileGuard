@@ -2,7 +2,7 @@
 
 The first beta of FileGuard, a privacy-first file activity recorder for macOS 15+ on Apple silicon.
 
-> **This build is not notarized.** It is signed ad-hoc. On first launch, open **System Settings › Privacy & Security** and click **Open Anyway** ([install guide](INSTALL.md)). Check the download against `SHA256SUMS` first.
+> **This build is not notarized.** It is signed ad-hoc. On first launch, open **System Settings › Privacy & Security** and click **Open Anyway** ([install guide](https://github.com/sanjay7978/FileGuard/blob/main/docs/INSTALL.md)). Check the download against `SHA256SUMS` first.
 
 ## What's in it
 
@@ -18,7 +18,7 @@ The first beta of FileGuard, a privacy-first file activity recorder for macOS 15
 
 - Sandboxed. The only entitlements are user-selected folders and bookmarks. No network, no Full Disk Access, no helpers.
 - File contents are read only for opt-in versions and the optional Git comparison. Nothing ever leaves the Mac.
-- Security review and threat model: [SECURITY_REVIEW.md](SECURITY_REVIEW.md), [THREAT_MODEL.md](THREAT_MODEL.md).
+- Security review and threat model: [SECURITY_REVIEW.md](https://github.com/sanjay7978/FileGuard/blob/main/docs/SECURITY_REVIEW.md), [THREAT_MODEL.md](https://github.com/sanjay7978/FileGuard/blob/main/docs/THREAT_MODEL.md).
 
 ## Performance (MacBook Air M3)
 
@@ -26,7 +26,7 @@ The first beta of FileGuard, a privacy-first file activity recorder for macOS 15
 - 74–85 MB in the menu bar while watching 20,000 files.
 - Searches over 100,000 events take a few milliseconds.
 
-Details: [PERFORMANCE.md](PERFORMANCE.md).
+Details: [PERFORMANCE.md](https://github.com/sanjay7978/FileGuard/blob/main/docs/PERFORMANCE.md).
 
 ## Known limitations
 
@@ -36,6 +36,10 @@ Details: [PERFORMANCE.md](PERFORMANCE.md).
 - Real sleep/wake and long multi-day runs have not been tested yet. That is what this beta is for.
 - Not notarized. Apple silicon only.
 
+## License
+
+MIT — see [LICENSE](https://github.com/sanjay7978/FileGuard/blob/main/LICENSE).
+
 ## Feedback
 
-Use the beta issue templates on GitHub. Report security issues privately ([SECURITY.md](../SECURITY.md)).
+Use the beta issue templates on GitHub. Report security issues privately ([SECURITY.md](https://github.com/sanjay7978/FileGuard/blob/main/SECURITY.md)).

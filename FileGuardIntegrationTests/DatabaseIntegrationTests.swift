@@ -262,8 +262,10 @@ struct DatabaseBenchmarks {
                                                  now: base.addingTimeInterval(100_000 + 86_400))
         let retentionTime = clock.now - t
 
+        let insertSeconds: Double = Double(insertTime.components.seconds) + Double(insertTime.components.attoseconds) / 1e18
+        let insertRate: Int = Int(Double(inserted) / insertSeconds)
         print("""
-            [bench] insert 100,000 events (20,000 files, batches of 1,000): \(insertTime) → \(Int(Double(inserted) / (Double(insertTime.components.seconds) + Double(insertTime.components.attoseconds) / 1e18))) events/s
+            [bench] insert 100,000 events (20,000 files, batches of 1,000): \(insertTime) → \(insertRate) events/s
             [bench] checkpoint: full 100,000 entries \(fullSave), delta 100 entries \(deltaSave), load \(loadTime)
             [bench] retention (age) deleted \(report.eventsDeleted) events, \(report.recordsDeleted) records in \(retentionTime)
             [bench] database size: \(sizeBefore / 1_048_576) MB before retention, \(report.bytesAfter / 1_048_576) MB after
