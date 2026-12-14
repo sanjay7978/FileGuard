@@ -135,7 +135,8 @@ struct MonitoringIntegrationTests {
         try h.mv("proj", "proj-renamed")
         #expect(await waitUntil { c.has(.renamed, "proj-renamed", previous: "proj") })
         try await Task.sleep(for: .milliseconds(300))
-        #expect(!c.events.contains { $0.path.hasPrefix("proj-renamed/") })   // children implied, not spammed
+        let childEvents = c.events.filter { $0.path.hasPrefix("proj-renamed/") }
+        #expect(childEvents.isEmpty, "children implied, not spammed — got: \(childEvents.map { "\($0.kind.rawValue) \($0.path) prev=\($0.previousPath ?? "-") conf=\($0.confidence.rawValue) flags=\($0.rawFlags.map { String($0, radix: 16) } ?? "-") notes=\($0.notes)" })")
         #expect(!c.events.contains { $0.kind == .removed })
         await m.stop()
     }
