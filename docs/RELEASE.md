@@ -81,7 +81,7 @@ gh release create v0.1.0-beta.1 --prerelease --title "FileGuard 0.1.0 beta 1" \
 ```
 
 Before publishing:
-- The repository has a licence (owner's choice).
+- The repository has a licence: **MIT** (chosen by the owner, 2026-12-12).
 - The working tree is clean, and BUILD_INFO shows no uncommitted changes.
 - `scripts/verify-release.sh` passed on the exact artifacts.
 - The release notes state the build is not notarized.
@@ -89,3 +89,5 @@ Before publishing:
 ## Continuous integration
 
 `.github/workflows/ci.yml` builds and tests on GitHub's macOS 15 runners for every push and pull request. It runs no signing or publishing steps.
+- First green run: 2026-12-14 (macOS 15.8, Xcode 16.4, Swift 6.1.2): build, 242 tests, bundle and in-sandbox self-test.
+- If a job fails with "not acquired by Runner", GitHub had no free macOS runner. Re-run it; it says nothing about the code.

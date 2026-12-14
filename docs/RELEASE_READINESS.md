@@ -61,30 +61,27 @@ Rebuilt from the committed source by the owner on 2026-12-08. The app binary has
   - `scripts/release.sh`: clean build → tests → bundle → self-test → ZIP and DMG → SHA256SUMS and BUILD_INFO → verify.
   - `scripts/verify-release.sh`.
   - Reproducible-build flags.
-- **CI:** `.github/workflows/ci.yml` builds and tests on macOS 15 runners, with no publishing step. **Not yet run:** it runs on GitHub only after a push. The runners' Swift 6.0/6.1 toolchain has not been tried, so the first run may need adjustments.
+- **CI:** `.github/workflows/ci.yml` builds and tests on macOS 15 runners, with no publishing step.
+  - **Green since 2026-12-14** on macOS 15.8, Xcode 16.4, Swift 6.1.2.
+  - Getting there needed four fixes for the older toolchain and slower machines: `SQLBindable` made `Sendable`, two test expressions split, an empty-array fix in `test.sh`, and the real 1.0 s removal grace used on CI.
 - **Screenshots:**
   - New: Developer Sessions and Recovery, captured with `--capture-screenshots` (demo data only).
   - The window-chrome capture limitation: offscreen rendering omits the translucent sidebar and toolbar, so these are content-area crops. The earlier real-window screenshots are kept for the other screens.
 - **UI fixes found while capturing:** the Folders bottom cards clipped their text; report tiles were uneven.
 - **Privacy fix:** absolute build paths in the release binary (R1 in SECURITY_REVIEW).
 
-## Owner actions needed (none of these can be done by Claude)
+## Owner decisions and actions
 
-1. **Choose a licence.** The spec requires your approval. Options:
-   - **MIT**: simplest and permissive; a good fit for a portfolio project.
-   - **Apache-2.0**: permissive, with an explicit patent grant.
-   - **GPL-3.0**: copyleft, so derivatives must stay open.
+**Done (2026-12-12 to 12-14):**
+- **Licence:** MIT (owner's choice). `LICENSE` added; README, Info.plist and the DMG include it.
+- **Publishing approved:** the owner asked for everything needed to complete the release ("choose mit and do whatever needed to complete this").
+- **Private vulnerability reporting:** turned on for the repository through the GitHub API (`enabled: true`).
+- **Response times in SECURITY.md** (acknowledge within 7 days; plan within 30 days): kept as written. Tell me if you want different ones.
 
-   My recommendation is **MIT**, unless you want the patent grant (Apache-2.0) or copyleft (GPL-3.0). Until a licence is added, the code is "all rights reserved".
-2. **Approve publishing** (each time):
-   - pushing the Phase 10 commit, which also activates CI;
-   - creating the tag and GitHub pre-release with the commands in docs/RELEASE.md;
-   - sending the DMG to testers.
-3. **Enable private vulnerability reporting** in the GitHub repository settings (Security › Private vulnerability reporting). SECURITY.md points to it.
-4. **Confirm the response times** stated in SECURITY.md (acknowledge within 7 days; plan within 30 days), or tell me to change them.
-5. **Recruit 5–10 beta testers.** The invitation, schedule, measures and exit criteria are in docs/BETA_PLAN.md.
-6. **Optional, for a public 1.0:** join the Apple Developer Program, create a Developer ID Application certificate and notarytool credentials; then signing and notarization can be added to `scripts/release.sh`.
-7. **Optional:** take real-window screenshots of the new screens (`open -n build/FileGuard.app --args --demo`, then ⇧⌘4 and Space), to replace the content-area crops.
+**Still needed (not possible from here):**
+1. **Recruit 5–10 beta testers.** The invitation, schedule, measures and exit criteria are in docs/BETA_PLAN.md. The pre-release link can be shared with them.
+2. **Optional, for a public 1.0:** join the Apple Developer Program, create a Developer ID Application certificate and notarytool credentials; then signing and notarization can be added to `scripts/release.sh`.
+3. **Optional:** take real-window screenshots of the new screens to replace the content-area crops.
 
 ## Known limitations carried into the beta
 

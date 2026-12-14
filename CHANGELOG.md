@@ -6,7 +6,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ### Added
 - MIT License (owner's choice); included in the DMG.
 ### Fixed
-- Builds with Swift 6.1 (CI's Xcode 16.4): `SQLBindable` is now `Sendable`.
+- Builds and tests with Swift 6.1 (CI's Xcode 16.4, macOS 15.8):
+  - `SQLBindable` is now `Sendable`;
+  - two test expressions were split so the older compiler can type-check them;
+  - `scripts/test.sh` works with an empty flag array under bash 3.2;
+  - timing-sensitive tests use the app's real 1.0 s removal grace on slow CI runners.
+
+  CI is green.
 ### Added (Phase 10)
 - Phase 10 (release preparation): app icon; clearer onboarding; installation guide (docs/INSTALL.md); professional README; reproducible release builds (`ZERO_AR_DATE`, byte-identical binaries verified); `scripts/release.sh` (ZIP + DMG + SHA256SUMS + BUILD_INFO) and `scripts/verify-release.sh`; release process with signing/notarization requirements (docs/RELEASE.md); CI workflow (build + test on macOS 15); security policy with scope and response times; screenshots tool (`--capture-screenshots`, demo data only); release readiness report.
 ### Fixed
