@@ -4,11 +4,17 @@ _Date: 2026-12-08. Phase 10. Prepared from what was actually run on the build Ma
 
 ## Verdict
 
-| Distribution | Ready? | Why |
+**Published as a GitHub pre-release on 2026-12-15:** https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.1
+
+- **Tag:** `v0.1.0-beta.1` → `1c35789` (CI green on that commit).
+- **Assets:** DMG, ZIP, SHA256SUMS and BUILD_INFO.
+- **Verification:** the published assets were downloaded again and passed `scripts/verify-release.sh`.
+
+| Distribution | Status | Notes |
 |---|---|---|
-| **Closed beta** (DMG or ZIP sent to 5–10 known testers) | **Ready once the owner approves**, and once a licence is chosen if the source or binaries are shared publicly | Artifacts built and verified; installation guide and beta kit ready; no known critical security or data-loss issue |
-| **Public pre-release on GitHub** (`--prerelease`) | **Ready to run on approval**, after the checklist below | Needs a licence, a clean-commit rebuild, and the owner's go-ahead |
-| **Public 1.0 / general audience** | **Not ready** | Not notarized (needs an Apple Developer ID); no external beta results yet; memory above target for very large folders |
+| **GitHub pre-release** | **Published** | Marked pre-release, not notarized (stated in the release notes and INSTALL.md) |
+| **Closed beta with testers** | **Ready**; testers still to be recruited by the owner | Share the release link, docs/INSTALL.md and docs/BETA_TESTING.md |
+| **Public 1.0 / general audience** | **Not ready** | Needs notarization (an Apple Developer ID) and an external beta; memory is above target for very large folders |
 
 ## Acceptance criteria (spec §9, Phase 10)
 
@@ -21,17 +27,15 @@ _Date: 2026-12-08. Phase 10. Prepared from what was actually run on the build Ma
 | No known critical security or data-loss issues remain | **Met** | SECURITY_REVIEW: the one high finding is fixed; a release-prep privacy leak (build paths in the binary) is fixed and now checked |
 | README accurately reflects implemented features | **Met** | Rewritten in Phase 10: every claim is linked to docs or measurements; limitations stated; nothing unverified claimed |
 
-## Artifacts (local, `build/dist/`; not uploaded)
+## Published artifacts (release v0.1.0-beta.1)
 
 | File | Size | SHA-256 |
 |---|---|---|
-| `FileGuard-0.1.0-beta.1.dmg` | 3.1 MB | `d225efacc10e78a6c2cf9100216fed8e4c40eb5b89f8783262eadfef3443d335` |
-| `FileGuard-0.1.0-beta.1.zip` | 2.8 MB | `a0c4315dbca090baed99a19b0190b0d99054546c5788bb896789d445cdd197ec` |
-| App binary (inside both) | — | `1a09f1502e5a763d674cb07ec14a2cf516c547393c459970b91a4182648c1ed8` |
+| `FileGuard-0.1.0-beta.1.dmg` | 3.1 MB | `3985152bf7883c5353932f07d7d2f7e1f21d684d28fc0e4462f2769db26ded0e` |
+| `FileGuard-0.1.0-beta.1.zip` | 2.8 MB | `df3f31832dda82dcf3ba7fd2f5efd31da5a219c40909e8396e8b615d15d1b54d` |
+| App binary (inside both) | — | `c550dc49223d7e0266a47f5d3c57c21feda3d04ced7b6a405a95c79d33da4886` |
 
-`BUILD_INFO.txt` records: version 0.1.0 (1), label beta.1, Swift 6.3.3, SDK 26.5, arm64, signature `adhoc`, notarized **no**, source **`f1a869d` (clean)**.
-
-Rebuilt from the committed source by the owner on 2026-12-08. The app binary hash is identical to the earlier pre-commit build, which confirms that builds are reproducible. Only the archive hashes changed, because the archives contain timestamps.
+`BUILD_INFO.txt` records: version 0.1.0 (1), label beta.1, Swift 6.3.3, SDK 26.5, arm64, signature `adhoc`, notarized **no**, source **`1c35789` (clean)**, which is the tagged commit. Earlier candidates had different binary hashes because the source changed afterwards (licence line, Swift 6.1 fix).
 
 ## Code signing and notarization (investigated; see docs/RELEASE.md)
 

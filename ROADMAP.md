@@ -14,6 +14,6 @@ Full tasks and acceptance criteria per phase: [docs/MASTER_SPEC.md](docs/MASTER_
 | 7 | Safe recovery & optional versioning | 6 | Complete (ADR-0014) |
 | 8 | Developer sessions & cloud diagnostics | 6 | Complete (ADR-0015, ADR-0016) |
 | 9 | Security, reliability & performance | 7, 8 | Complete (docs/SECURITY_REVIEW.md, THREAT_MODEL.md, PERFORMANCE.md) |
-| 10 | Beta testing & public release | 9 | **Prepared — awaiting owner actions and approval** (docs/RELEASE_READINESS.md): release candidate built and verified, not published; licence, notarization and external beta pending |
+| 10 | Beta testing & public release | 9 | **0.1.0-beta.1 published as a GitHub pre-release** (2026-12-15; MIT; not notarized). External beta round 1 and notarization (Apple Developer ID) remain: docs/RELEASE_READINESS.md |
 
 Update the Status column when a phase's acceptance criteria are met (or mark Partial / Blocked with reason).

@@ -1,10 +1,14 @@
 # PROJECT_STATE.md
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-15_
 
 ## Current phase
-**Phase 10 — Beta testing and public release: PREPARED, awaiting owner actions and approval.** Nothing has been published.
-Phases 0–9 are pushed (Phase 9 in ec87abd). Phase 10 is not committed yet. Readiness report: docs/RELEASE_READINESS.md.
+**Phase 10 — Beta testing and public release: 0.1.0-beta.1 PUBLISHED as a GitHub pre-release (2026-12-15).**
+- Release: https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.1 (tag → `1c35789`; DMG, ZIP, SHA256SUMS, BUILD_INFO).
+- The downloaded assets pass `scripts/verify-release.sh`. MIT licence. Private vulnerability reporting is on. CI is green (macOS 15.8, Swift 6.1.2).
+- Not notarized: no Developer ID.
+- Remaining, which only the owner can do: recruit 5–10 beta testers (docs/BETA_PLAN.md). Optional: Apple Developer Program for notarization; real-window screenshots of the new screens.
+- No further phase is defined in the spec. Next work comes from beta feedback (P0/P1 triage in BETA_PLAN) and the follow-ups below.
 
 ### Phase 10 summary
 - **Release candidate 0.1.0-beta.1** built and verified locally (build/dist: DMG, ZIP, SHA256SUMS, BUILD_INFO).
@@ -16,14 +20,8 @@ Phases 0–9 are pushed (Phase 9 in ec87abd). Phase 10 is not committed yet. Rea
 - **Docs:** INSTALL.md (macOS 15+ "Open Anyway"), new README, RELEASE.md (versioning, signing/notarization requirements, un-run publish commands), release notes draft, RESUME.md, SECURITY.md (supported versions, scope, response targets), CHANGELOG release section, beta plan/report updates.
 - **CI:** `.github/workflows/ci.yml` (build and test on macOS 15; no publishing). Not run yet, because it runs only after a push.
 - **Fixes:** onboarding accuracy (versions read contents only if opted in), Folders card clipping, uneven report tiles.
-- **Owner actions:**
-  1. choose a licence (MIT recommended);
-  2. approve pushing, tagging, the pre-release and tester distribution;
-  3. enable GitHub private vulnerability reporting;
-  4. confirm the SECURITY.md response times;
-  5. recruit 5–10 testers;
-  6. optional: Apple Developer ID for notarization;
-  7. optional: real-window screenshots of the new screens.
+- **Owner decisions (2026-12-12):** MIT licence; publishing approved; private vulnerability reporting turned on via the API; SECURITY.md response times kept.
+- **CI fixes for Swift 6.1 and slow runners:** `SQLBindable` made `Sendable`; two test expressions split; an empty-array fix in `test.sh`; the real 1.0 s removal grace used on CI.
 
 ### Phase 9 summary
 - **Audits:** two read-only code audits (security/privacy; concurrency/integrity/lifecycle). Every finding was verified against the code, then fixed or documented: docs/SECURITY_REVIEW.md. Threat model: docs/THREAT_MODEL.md.
@@ -204,8 +202,8 @@ Phases 0–9 are pushed (Phase 9 in ec87abd). Phase 10 is not committed yet. Rea
 - Install Xcode before Phase 4.
 - License choice (before any release).
 
-## Next exact step (after approval)
-Commit Phase 10, then push (needs approval; this also starts CI). After the owner picks a licence, add it, then rebuild with `scripts/release.sh beta.1` from the clean commit. Only on explicit approval: tag and create the GitHub pre-release (commands in docs/RELEASE.md), and send the DMG to testers. Candidate follow-up: compact snapshot memory for very large folders; notarization once a Developer ID exists.
+## Next exact step
+Owner: recruit beta testers and share the release link. Then triage feedback (BETA_PLAN), fix P0/P1, and cut `0.1.0-beta.2` with `scripts/release.sh beta.2`. Publishing it needs the owner's approval. Candidate follow-ups: compact snapshot memory for very large folders; notarization once a Developer ID exists.
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.

@@ -20,8 +20,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Developer session report: uneven tile heights.
 - Onboarding said FileGuard never reads file contents; it now explains that only opt-in versions do.
 
-## [0.1.0-beta.1] — release candidate, not yet published
-First beta: everything below (Phases 0–9) plus the Phase 10 items above. Not notarized (ad-hoc signed). See docs/RELEASE_NOTES_0.1.0-beta.1.md.
+## [0.1.0-beta.1] — 2026-12-15 (GitHub pre-release, not notarized)
+First beta: everything below (Phases 0–9), plus the Phase 10 items above and the MIT licence and CI fixes. Not notarized (ad-hoc signed). Release: https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.1 (tag → `1c35789`). Notes: docs/RELEASE_NOTES_0.1.0-beta.1.md.
 
 ### Added (Phases 0–9)
 - Phase 9: security, reliability and performance.
