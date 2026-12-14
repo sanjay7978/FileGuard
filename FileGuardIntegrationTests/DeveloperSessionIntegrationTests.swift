@@ -147,7 +147,7 @@ struct DeveloperSessionIntegrationTests {
         let home = ws.url.appendingPathComponent("Home", isDirectory: true)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         var o = MonitoringEngine.Options()
-        o.monitor.latency = 0.05; o.monitor.removalGrace = 0.4; o.monitor.tickInterval = .milliseconds(100)
+        o.monitor.latency = 0.05; o.monitor.removalGrace = testRemovalGrace; o.monitor.tickInterval = .milliseconds(100)
         o.firstMaintenanceDelay = .seconds(3600)
         let db = try FileGuardDatabase.open(at: config.databaseURL)
         let engine = MonitoringEngine(configuration: config, database: db, access: FolderAccessManager(securityScoped: false), options: o)

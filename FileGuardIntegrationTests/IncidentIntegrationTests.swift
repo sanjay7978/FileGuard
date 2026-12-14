@@ -37,7 +37,7 @@ struct IncidentIntegrationTests {
         let notifier = RecordingNotifier()
         let incidents = IncidentService(database: db, notifier: notifier)
         var o = MonitoringEngine.Options()
-        o.monitor.latency = 0.05; o.monitor.removalGrace = 0.4; o.monitor.tickInterval = .milliseconds(100)
+        o.monitor.latency = 0.05; o.monitor.removalGrace = testRemovalGrace; o.monitor.tickInterval = .milliseconds(100)
         o.firstMaintenanceDelay = .seconds(3600)
         let engine = MonitoringEngine(configuration: config, database: db, access: FolderAccessManager(securityScoped: false),
                                       options: o, incidents: incidents)
@@ -89,7 +89,7 @@ struct MVPSmokeTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let config = AppConfiguration(dataDirectory: ws.url.appendingPathComponent("AppData", isDirectory: true), demoMode: false)
         var o = MonitoringEngine.Options()
-        o.monitor.latency = 0.05; o.monitor.removalGrace = 0.4; o.monitor.tickInterval = .milliseconds(100)
+        o.monitor.latency = 0.05; o.monitor.removalGrace = testRemovalGrace; o.monitor.tickInterval = .milliseconds(100)
         o.firstMaintenanceDelay = .seconds(3600)
         let notifier = RecordingNotifier()
         let env = AppEnvironment.live(configuration: config, settings: SettingsStore(defaults: defaults),

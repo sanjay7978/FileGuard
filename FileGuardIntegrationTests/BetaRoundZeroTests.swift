@@ -28,7 +28,7 @@ struct BetaRoundZeroTests {
             suite = "fileguard.beta0.\(UUID().uuidString)"
             defaults = UserDefaults(suiteName: suite)!
             config = AppConfiguration(dataDirectory: ws.url.appendingPathComponent("AppData", isDirectory: true), demoMode: false)
-            options.monitor.latency = 0.05; options.monitor.removalGrace = 0.4; options.monitor.tickInterval = .milliseconds(100)
+            options.monitor.latency = 0.05; options.monitor.removalGrace = testRemovalGrace; options.monitor.tickInterval = .milliseconds(100)
             options.firstMaintenanceDelay = .seconds(3600)
             for d in ["Desktop", "Documents/College", "Photos", "Projects/demo-app/src"] {
                 try FileManager.default.createDirectory(at: home.appendingPathComponent(d), withIntermediateDirectories: true)

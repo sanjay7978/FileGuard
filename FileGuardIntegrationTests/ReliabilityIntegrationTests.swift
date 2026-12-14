@@ -13,7 +13,7 @@ struct ReliabilityIntegrationTests {
         let db = try FileGuardDatabase.open(at: config.databaseURL)
         var o = MonitoringEngine.Options()
         o.monitor.latency = 0.05
-        o.monitor.removalGrace = 0.4
+        o.monitor.removalGrace = testRemovalGrace
         o.monitor.tickInterval = .milliseconds(100)
         o.monitor.retryInterval = .milliseconds(500)
         o.monitor.checkpointInterval = checkpointInterval
@@ -116,7 +116,7 @@ struct ReliabilityIntegrationTests {
         let collector = OutputCollector()
         // Monitor A stores events but (like a crash) never gets to save a checkpoint after its baseline.
         let a = FolderMonitor(folder: h.folder, root: h.root, checkpoints: h.database,
-                              options: { var o = FolderMonitor.Options(); o.latency = 0.05; o.removalGrace = 0.4
+                              options: { var o = FolderMonitor.Options(); o.latency = 0.05; o.removalGrace = testRemovalGrace
                                          o.tickInterval = .milliseconds(100); o.checkpointInterval = 3600; return o }()) { out in
             if case .events(let e) = out { try? await database.append(e) }
             await collector.sink(out)
@@ -133,7 +133,7 @@ struct ReliabilityIntegrationTests {
 
         let bStored = OutputCollector()            // the relaunch, same database
         let b2 = FolderMonitor(folder: h.folder, root: h.root, checkpoints: h.database,
-                               options: { var o = FolderMonitor.Options(); o.latency = 0.05; o.removalGrace = 0.4
+                               options: { var o = FolderMonitor.Options(); o.latency = 0.05; o.removalGrace = testRemovalGrace
                                           o.tickInterval = .milliseconds(100); return o }()) { out in
             if case .events(let e) = out { try? await database.append(e) }
             await bStored.sink(out)

@@ -72,7 +72,7 @@ struct MonitorHarness {
     func makeMonitor(_ c: OutputCollector, configure: (inout FolderMonitor.Options) -> Void = { _ in }) -> FolderMonitor {
         var o = FolderMonitor.Options()
         o.latency = 0.05
-        o.removalGrace = 0.5
+        o.removalGrace = testRemovalGrace
         o.tickInterval = .milliseconds(100)
         o.retryInterval = .milliseconds(300)
         configure(&o)
@@ -337,7 +337,7 @@ struct MonitoringEngineIntegrationTests {
         let db = try FileGuardDatabase.open(at: config.databaseURL)
         var o = MonitoringEngine.Options()
         o.monitor.latency = 0.05
-        o.monitor.removalGrace = 0.5
+        o.monitor.removalGrace = testRemovalGrace
         o.monitor.tickInterval = .milliseconds(100)
         return (MonitoringEngine(configuration: config, database: db, access: FolderAccessManager(securityScoped: false), options: o), config, db)
     }

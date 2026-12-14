@@ -119,7 +119,7 @@ struct DatabaseIntegrationTests {
         let watched = ws.url.appendingPathComponent("Watched", isDirectory: true)
         try FileManager.default.createDirectory(at: watched.appendingPathComponent("College"), withIntermediateDirectories: true)
         var o = MonitoringEngine.Options()
-        o.monitor.latency = 0.05; o.monitor.removalGrace = 0.5; o.monitor.tickInterval = .milliseconds(100)
+        o.monitor.latency = 0.05; o.monitor.removalGrace = testRemovalGrace; o.monitor.tickInterval = .milliseconds(100)
         o.firstMaintenanceDelay = .seconds(3600)
 
         do {

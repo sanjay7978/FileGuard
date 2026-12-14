@@ -4,6 +4,11 @@ import Testing
 
 /// A fresh mkdtemp() folder under $TMPDIR, deleted when the test finishes.
 /// Integration tests must only ever touch paths inside one of these.
+/// Removal grace used by integration tests. Locally a short grace keeps tests fast; on CI (GitHub Actions sets `CI`) the
+/// app's real default (1.0 s) is used, because slow shared runners can deliver the two halves of a rename further apart
+/// than 0.4 s, which then (correctly, per MONITORING_ACCURACY) reads as removed + created.
+let testRemovalGrace: TimeInterval = ProcessInfo.processInfo.environment["CI"] != nil ? FolderMonitor.Options().removalGrace : 0.4
+
 final class TemporaryWorkspace {
     let url: URL
 
