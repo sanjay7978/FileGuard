@@ -16,6 +16,22 @@ _Date: 2026-12-08. Phase 10. Prepared from what was actually run on the build Ma
 | **Closed beta with testers** | **Ready**; testers still to be recruited by the owner | Share the release link, docs/INSTALL.md and docs/BETA_TESTING.md |
 | **Public 1.0 / general audience** | **Not ready** | Needs notarization (an Apple Developer ID) and an external beta; memory is above target for very large folders |
 
+## Beta 2 (2026-12-15)
+
+**Published:** https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.2
+- **Tag:** `v0.1.0-beta.2` → `6f898fc` (CI green on that commit).
+- **Version:** 0.1.0, build 2.
+- **Change from beta 1:** lower memory and CPU for large folders (docs/PERFORMANCE.md).
+- **Verification:** the published assets were downloaded again and passed `scripts/verify-release.sh`.
+
+| File | SHA-256 |
+|---|---|
+| `FileGuard-0.1.0-beta.2.dmg` | `82cf5ce9e1c869cbe02f15d0f5cc1e2c03cac2f5b461e8009df9a4a0bb35f8de` |
+| `FileGuard-0.1.0-beta.2.zip` | `ef8bda4b0c8c455766274b547503c46eb5820ae10c625a49c50a52700f0969aa` |
+| App binary | `75382c65dc9c43bbf3148aede619d2129a06e4240fa0bc4acf9d23472362f170` |
+
+The beta 1 details below are kept for the record.
+
 ## Acceptance criteria (spec §9, Phase 10)
 
 | Criterion | Status | Evidence |

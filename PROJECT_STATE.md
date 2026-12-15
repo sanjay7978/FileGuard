@@ -3,14 +3,15 @@
 _Last updated: 2026-12-15_
 
 ## Current phase
-**Phase 10 — Beta testing and public release: 0.1.0-beta.1 PUBLISHED as a GitHub pre-release (2026-12-15).**
+**Phase 10 — Beta testing and public release: 0.1.0-beta.2 PUBLISHED as a GitHub pre-release (2026-12-15)** (latest; tag → `6f898fc`). Beta 1 was published the same day (tag → `1c35789`).
+- Beta 2 release: https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.2. It contains the memory follow-up below; the downloaded assets pass `scripts/verify-release.sh`.
 - Release: https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.1 (tag → `1c35789`; DMG, ZIP, SHA256SUMS, BUILD_INFO).
 - The downloaded assets pass `scripts/verify-release.sh`. MIT licence. Private vulnerability reporting is on. CI is green (macOS 15.8, Swift 6.1.2).
 - Not notarized: no Developer ID.
 - Remaining, which only the owner can do: recruit 5–10 beta testers (docs/BETA_PLAN.md). Optional: Apple Developer Program for notarization; real-window screenshots of the new screens.
 - No further phase is defined in the spec. Next work comes from beta feedback (P0/P1 triage in BETA_PLAN) and the follow-ups below.
 
-### Post-release memory follow-up (2026-12-15, unreleased; for 0.1.0-beta.2)
+### Post-release memory follow-up (2026-12-15, released in 0.1.0-beta.2)
 - Compact snapshot (843 → 489 bytes per item), no whole-snapshot copy-on-write per event batch, rate-limited `malloc_zone_pressure_relief`. Results:
   - 100,000 files, window closed: 113 MB and 1.9 % CPU while editing (was 175 MB and 4.9 %);
   - 20,000 files: 74 MB and 1.8 %;
@@ -210,7 +211,7 @@ _Last updated: 2026-12-15_
 - License choice (before any release).
 
 ## Next exact step
-Owner: recruit beta testers and share the release link. Then triage feedback (BETA_PLAN), fix P0/P1, and cut `0.1.0-beta.2` with `scripts/release.sh beta.2`. Publishing it needs the owner's approval. Candidate follow-ups: notarization once a Developer ID exists; further memory work (window-open footprint, burst peaks).
+Owner: recruit beta testers and share the release link. Then triage feedback (BETA_PLAN), fix P0/P1, and cut `0.1.0-beta.3` with `scripts/release.sh beta.3` (bump `CFBundleVersion` to 3). Publishing it needs the owner's approval. Candidate follow-ups: notarization once a Developer ID exists; further memory work (window-open footprint, burst peaks).
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.

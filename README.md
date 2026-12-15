@@ -61,7 +61,7 @@ FileGuard is **not** an antivirus and **not** a backup tool. Keep using Time Mac
 
 **Requirements:** macOS 15 or later on Apple silicon.
 
-1. Download the `.dmg` (or `.zip`) and `SHA256SUMS` from the [latest release](https://github.com/sanjay7978/FileGuard/releases) (currently **0.1.0 beta 1**, a pre-release). Check the download with `shasum -a 256 -c SHA256SUMS`.
+1. Download the `.dmg` (or `.zip`) and `SHA256SUMS` from the [latest release](https://github.com/sanjay7978/FileGuard/releases) (currently **0.1.0 beta 2**, a pre-release). Check the download with `shasum -a 256 -c SHA256SUMS`.
 2. Drag **FileGuard** to **Applications**.
 3. The beta is **not notarized**, so the first time you open it, macOS blocks it. Go to **System Settings › Privacy & Security › Open Anyway**.
 
