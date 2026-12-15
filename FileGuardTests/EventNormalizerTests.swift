@@ -311,7 +311,7 @@ struct EventNormalizerTests {
         fs.symlink(p("to-etc"))
         let n = makeNormalizer()
         #expect(n.snapshot[p("to-etc")]?.kind == .symlink)
-        #expect(n.snapshot.entries.keys.allSatisfy { !$0.hasPrefix(p("to-etc/")) })
+        #expect(n.snapshot.allPaths.allSatisfy { !$0.hasPrefix(p("to-etc/")) })
     }
 
     // MARK: Gaps and special flags

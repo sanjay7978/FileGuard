@@ -10,6 +10,13 @@ _Last updated: 2026-12-15_
 - Remaining, which only the owner can do: recruit 5–10 beta testers (docs/BETA_PLAN.md). Optional: Apple Developer Program for notarization; real-window screenshots of the new screens.
 - No further phase is defined in the spec. Next work comes from beta feedback (P0/P1 triage in BETA_PLAN) and the follow-ups below.
 
+### Post-release memory follow-up (2026-12-15, unreleased; for 0.1.0-beta.2)
+- Compact snapshot (843 → 489 bytes per item), no whole-snapshot copy-on-write per event batch, rate-limited `malloc_zone_pressure_relief`. Results:
+  - 100,000 files, window closed: 113 MB and 1.9 % CPU while editing (was 175 MB and 4.9 %);
+  - 20,000 files: 74 MB and 1.8 %;
+  - baseline scan 0.95 s (was 2.8 s).
+- Still above 100 MB at 100,000 items, or with the main window open. See docs/PERFORMANCE.md. 244 tests.
+
 ### Phase 10 summary
 - **Release candidate 0.1.0-beta.1** built and verified locally (build/dist: DMG, ZIP, SHA256SUMS, BUILD_INFO).
   - Ad-hoc signed with the hardened runtime and exact entitlements; **not notarized**: 0 signing identities on this Mac; needs the Apple Developer Program.
@@ -203,7 +210,7 @@ _Last updated: 2026-12-15_
 - License choice (before any release).
 
 ## Next exact step
-Owner: recruit beta testers and share the release link. Then triage feedback (BETA_PLAN), fix P0/P1, and cut `0.1.0-beta.2` with `scripts/release.sh beta.2`. Publishing it needs the owner's approval. Candidate follow-ups: compact snapshot memory for very large folders; notarization once a Developer ID exists.
+Owner: recruit beta testers and share the release link. Then triage feedback (BETA_PLAN), fix P0/P1, and cut `0.1.0-beta.2` with `scripts/release.sh beta.2`. Publishing it needs the owner's approval. Candidate follow-ups: notarization once a Developer ID exists; further memory work (window-open footprint, burst peaks).
 
 ## Previous next step
 Wait for approval of Phase 3. Then Phase 4 (native UI: onboarding, dashboard, activity, search, file details, folders, settings), built on the Phase 3 query APIs.

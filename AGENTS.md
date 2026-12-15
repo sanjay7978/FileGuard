@@ -46,6 +46,7 @@ Start simple; split into packages/targets only with a clear testing/architecture
   - feed only newly stored events (`storeNew`) to the UI, incidents and versions;
   - mutate dictionary values by take-out/put-back in hot paths (`dict[k]!.mutate()` copies in debug builds);
   - copy files with `O_NOFOLLOW_ANY` (never combined with `O_NOFOLLOW`: EINVAL);
+  - when mutating a stored struct that owns the snapshot (e.g. `FolderMonitor.normalizer`), take it out first (`var n = normalizer; normalizer = nil; …; normalizer = n`, with no await or return in between), or every batch copies the whole snapshot;
   - coalesce UI updates; new performance claims must come from `--benchmark` runs.
 - Release (Phase 10, docs/RELEASE.md): release binaries must contain no local build paths (built with `-gnone`, `-oso_prefix`, `strip -S`; checked by verify-release.sh); never claim Developer ID signing, notarization, App Store or public release unless it actually happened.
 - Recovery (ADR-0014): never overwrite (exclusive rename, "(restored N)" names); restore only after user approval to a user-chosen destination; verify by SHA-256 and record every outcome; versioning off until the user opts in per folder; never copy sensitive patterns or dataless files; never claim guaranteed recovery.

@@ -246,7 +246,7 @@ struct DatabaseTests {
                                                      savedAt: t0, pending: [], snapshot: .delta(upserts: [c], deletes: ["/W/a"])))
         let cp = try #require(await db.loadCheckpoint(folder.id))
         #expect(cp.lastEventID == 20 && cp.volumeUUID == "U" && cp.pending.isEmpty)
-        #expect(Set(cp.snapshot.entries.keys) == ["/W/b", "/W/c"])
+        #expect(cp.snapshot.allPaths == ["/W/b", "/W/c"])
         await db.deleteCheckpoint(folder.id)
         #expect(await db.loadCheckpoint(folder.id) == nil)
     }

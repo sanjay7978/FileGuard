@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org) once releases begin.
 
 ## [Unreleased]
+### Changed (performance)
+- **Lower memory and CPU for large folders.** At 100,000 files with the window closed: 113 MB and 1.9 % CPU while editing, down from 175 MB and 4.9 %. Baseline scan 0.95 s instead of 2.8 s. Changes:
+  - compact snapshot layout (843 → 489 bytes per item);
+  - no whole-snapshot copy-on-write per event batch;
+  - free memory returned to the system after scans, bursts and full saves (`malloc_zone_pressure_relief`, rate-limited).
+
+  Details: docs/PERFORMANCE.md.
+
+## [0.1.0-beta.1] — 2026-12-15 (GitHub pre-release, not notarized)
+First beta: Phases 0–10, the MIT licence and CI fixes. Not notarized (ad-hoc signed). Release: https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.1 (tag → `1c35789`). Notes: docs/RELEASE_NOTES_0.1.0-beta.1.md.
+
 ### Added
 - MIT License (owner's choice); included in the DMG.
 ### Fixed
@@ -19,9 +30,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Folders: the three bottom cards stacked and clipped their text; they are now side by side in a scrolling area.
 - Developer session report: uneven tile heights.
 - Onboarding said FileGuard never reads file contents; it now explains that only opt-in versions do.
-
-## [0.1.0-beta.1] — 2026-12-15 (GitHub pre-release, not notarized)
-First beta: everything below (Phases 0–9), plus the Phase 10 items above and the MIT licence and CI fixes. Not notarized (ad-hoc signed). Release: https://github.com/sanjay7978/FileGuard/releases/tag/v0.1.0-beta.1 (tag → `1c35789`). Notes: docs/RELEASE_NOTES_0.1.0-beta.1.md.
 
 ### Added (Phases 0–9)
 - Phase 9: security, reliability and performance.

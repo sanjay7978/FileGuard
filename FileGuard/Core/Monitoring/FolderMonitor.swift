@@ -49,6 +49,8 @@ public actor FolderMonitor {
     /// Set by stop(). start() re-checks it after its awaits, so a stop that arrives mid-start isn't undone by a
     /// stream created afterwards (Phase 9 fix: that leaked a running FSEvents stream for a removed folder).
     private var stopRequested = false
+    /// Raw events handled since free memory was last returned to the system (see MemoryRelief).
+    private var rawEventsSinceRelief = 0
     private var rootIdentity: FileIdentity?
     private var lastRootCheck = Date.distantPast
     /// True until a full snapshot has been saved successfully (then only deltas are written).
@@ -109,6 +111,7 @@ public actor FolderMonitor {
             since = currentFSEventID()
             let scan = SnapshotScanner(probe: probe, exclusions: exclusions).scan(root, root: root)
             if var n = normalizer {
+                normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
                 // Coming back from "unavailable" without a usable checkpoint: reconcile what we knew.
                 let r = n.rescan(now: now)
                 normalizer = n
@@ -145,6 +148,7 @@ public actor FolderMonitor {
         await sinkGaps(gaps)
         await setState(.monitoring)
         await saveCheckpoint()
+        MemoryRelief.releaseIfDue()   // the baseline scan's temporary arrays are freed by now
         startTicker()
     }
 
@@ -153,6 +157,7 @@ public actor FolderMonitor {
         guard state == .monitoring else { return }
         await stopSource()
         if var n = normalizer {
+            normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
             let removed = n.finalizePending(now: clock(), force: true)
             normalizer = n
             await emit(removed)
@@ -169,6 +174,7 @@ public actor FolderMonitor {
     /// paused (that is what pausing means); only their count is recorded on the pause gap (ADR-0008).
     public func resume() async {
         guard state == .paused, var n = normalizer else { return }
+        normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
         let since = currentFSEventID()   // captured before the rescan (startup race)
         let now = clock()
         let (differences, inaccessible) = n.rebaseline(now: now)
@@ -239,6 +245,7 @@ public actor FolderMonitor {
 
     private func handle(_ batch: [RawFSEvent], from s: FSEventStreamSource) async {
         guard var n = normalizer, s === source else { return }   // ignore leftovers from a stopped stream
+        normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
         let now = clock()
         rawEventCount += batch.count
         if let maxID = batch.lazy.map(\.id).filter({ $0 != 0 }).max(), maxID > lastEventID { lastEventID = maxID }
@@ -270,6 +277,7 @@ public actor FolderMonitor {
         normalizer = n
         dirty = true
         r.events = []
+        rawEventsSinceRelief += batch.count
         await emit(events)
         await sinkGaps(gaps)
         if r.rootChanged { await checkRoot() }
@@ -279,6 +287,7 @@ public actor FolderMonitor {
     private func checkRoot() async {
         if case .entry(let e) = probe.stat(root), e.kind == .directory {
             guard var n = normalizer else { return }
+            normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
             let r = n.rescan(now: clock())
             normalizer = n
             await emit(r.events)
@@ -341,6 +350,7 @@ public actor FolderMonitor {
 
     private func tick() async {
         guard var n = normalizer, state == .monitoring else { return }
+        normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
         let now = clock()
         let removed = n.finalizePending(now: now)
         normalizer = n
@@ -358,6 +368,10 @@ public actor FolderMonitor {
             }
         }
         if dirty && now.timeIntervalSince(lastSave) >= options.checkpointInterval { await saveCheckpoint() }
+        if rawEventsSinceRelief >= 2_000 && removed.isEmpty {   // after a burst has been handled
+            rawEventsSinceRelief = 0
+            MemoryRelief.releaseIfDue()
+        }
     }
 
     /// Saves the resume point and snapshot changes in one transaction. Incremental after the first full save.
@@ -365,9 +379,10 @@ public actor FolderMonitor {
     /// save is a full one, so no snapshot change can be skipped.
     private func saveCheckpoint() async {
         guard emitsInFlight == 0, var n = normalizer, lastEventID > 0 else { return }
+        normalizer = nil   // sole owner while mutating: avoids copying the whole snapshot (copy-on-write)
         let change: SnapshotChange
         if needsFullSave {
-            change = .full(Array(n.snapshot.entries.values))
+            change = .full(n.snapshot.allEntries)
             n.clearSnapshotChanges()
         } else {
             let c = n.drainSnapshotChanges()
@@ -378,6 +393,7 @@ public actor FolderMonitor {
                                       savedAt: clock(), pending: n.pendingRemovals, snapshot: change)
         do {
             try await checkpoints.saveCheckpoint(update)
+            if case .full = change { MemoryRelief.releaseIfDue() }
             needsFullSave = false
             dirty = false
             lastSave = clock()

@@ -98,3 +98,38 @@ struct FlagsAndCheckpointTests {
         #expect(!zero.isUsable(rootPath: "/r", volumeUUID: "AAA"))
     }
 }
+
+@Suite("SnapshotStore compact layout (memory follow-up)")
+struct SnapshotCompactTests {
+    func e(_ p: String, ino: UInt64, kind: ItemKind = .file) -> FileEntry {
+        FileEntry(path: p, identity: FileIdentity(device: 1, inode: ino), kind: kind, size: 7, modifiedNs: 1, changedNs: 2,
+                  linkCount: 1, mode: 0o644, fileFlags: 0x4000_0000)
+    }
+
+    @Test func hardLinksAreIndexedWithoutPerItemSets() {
+        var s = SnapshotStore([e("/W", ino: 1, kind: .directory), e("/W/a", ino: 9), e("/W/b", ino: 9), e("/W/c", ino: 9), e("/W/d", ino: 10)])
+        let id9 = FileIdentity(device: 1, inode: 9)
+        #expect(s.paths(withIdentity: id9) == ["/W/a", "/W/b", "/W/c"])
+        s.remove("/W/a")                                               // the primary path: another link is promoted
+        #expect(s.paths(withIdentity: id9) == ["/W/b", "/W/c"])
+        s.remove("/W/c")
+        #expect(s.paths(withIdentity: id9) == ["/W/b"])
+        s.remove("/W/b")
+        #expect(s.paths(withIdentity: id9).isEmpty)
+        s.insert(e("/W/d", ino: 11))                                   // same path, new identity (replaced)
+        #expect(s.paths(withIdentity: FileIdentity(device: 1, inode: 10)).isEmpty)
+        #expect(s.paths(withIdentity: FileIdentity(device: 1, inode: 11)) == ["/W/d"])
+        #expect(s["/W/d"] == e("/W/d", ino: 11))                       // every field round-trips through the compact form
+        #expect(s.allPaths == ["/W", "/W/d"] && s.allEntries.count == 2)
+    }
+
+    @Test func parentPathsMatchFoundation() {
+        let s = SnapshotStore()
+        for p in ["/W/a/b.txt", "/W/a", "/W", "/a b/c d/é f.txt", "/x/.hidden", "/"] {
+            #expect(s.parent(of: p) == (p as NSString).deletingLastPathComponent, "\(p)")
+        }
+        var t = SnapshotStore([e("/W", ino: 1, kind: .directory), e("/W/sub", ino: 2, kind: .directory), e("/W/sub/f", ino: 3)])
+        #expect(t.subtree("/W").map(\.path).sorted() == ["/W", "/W/sub", "/W/sub/f"])
+        #expect(t.removeSubtree("/W/sub").count == 2 && t.count == 1)
+    }
+}

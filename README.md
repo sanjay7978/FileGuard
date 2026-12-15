@@ -105,7 +105,7 @@ macOS FSEvents reports *which paths* changed, but not *what* happened or *which 
 - **No process information.** FileGuard can't tell which app or process changed a file: FSEvents doesn't say, and FileGuard deliberately doesn't use privileged APIs ([ADR-0016](docs/adr/0016-process-attribution-research.md)).
 - **No visibility outside the folder.** It can't see where a file went after it left a monitored folder (Finder's *Move to Trash* looks like any other move out).
 - **Versions are opt-in.** Optional versions hold a file's content only *after* changes FileGuard observed. Content from before is not available.
-- **Memory with large folders.** Memory grows with the number of monitored items (about 1.3 MB per 1,000). It stays under 100 MB up to roughly 50,000 items in the menu bar, and the main window adds about 50 MB.
+- **Memory with large folders.** Memory grows with the number of monitored items: 74 MB at 20,000 items and 113 MB at 100,000 items in the menu bar. The main window adds about 50 MB.
 - **Not notarized.** This beta is signed ad-hoc; see [Release status](docs/RELEASE_READINESS.md).
 - **Apple silicon only.** Intel Macs are not supported.
 
