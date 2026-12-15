@@ -109,8 +109,16 @@ struct MonitoringIntegrationTests {
         try h.mv("a.txt", "b.txt")
         #expect(await waitUntil { c.has(.renamed, "b.txt", previous: "a.txt") })
         try FileManager.default.createDirectory(atPath: h.p("sub"), withIntermediateDirectories: false)
+        // Let the folder's own creation be observed first: on a loaded CI runner FSEvents can
+        // coalesce "sub created" with "b.txt moved into sub", and the move then legitimately
+        // reaches us through the new folder's scan instead of as a rename pair.
+        #expect(await waitUntil { c.has(.created, "sub") })
         try h.mv("b.txt", "sub/b.txt")
-        #expect(await waitUntil { c.has(.moved, "sub/b.txt", previous: "b.txt") })
+        let moved = await waitUntil { c.has(.moved, "sub/b.txt", previous: "b.txt") }
+        if !moved {
+            print("[diag] events: \(c.events.map { "\($0.kind.rawValue) \($0.path) prev=\($0.previousPath ?? "-") \($0.origin) ids=\($0.sourceEventIDs.count)" })")
+        }
+        #expect(moved)
         try h.rm("sub/b.txt")
         #expect(await waitUntil { c.has(.removed, "sub/b.txt") })
 
