@@ -3,6 +3,10 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org) once releases begin.
 
 ## [Unreleased]
+
+## [0.1.0-beta.2] — 2026-12-15 (GitHub pre-release, not notarized)
+Build 2. Release notes: docs/RELEASE_NOTES_0.1.0-beta.2.md.
+
 ### Changed (performance)
 - **Lower memory and CPU for large folders.** At 100,000 files with the window closed: 113 MB and 1.9 % CPU while editing, down from 175 MB and 4.9 %. Baseline scan 0.95 s instead of 2.8 s. Changes:
   - compact snapshot layout (843 → 489 bytes per item);
